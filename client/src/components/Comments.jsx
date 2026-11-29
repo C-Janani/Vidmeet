@@ -24,6 +24,16 @@ function pump() {
 }
 const langName = (c = "") => (LANGS.find(([k]) => k === c || k === c.split("-")[0]) || [])[1] || c;
 
+// Last-resort translation straight from the user's browser (used only when the server could not translate)
+async function browserTranslate(text, lang) {
+  const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(text.slice(0, 1000))}`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const d = await res.json();
+  const out = Array.isArray(d?.[0]) ? d[0].map((x) => x?.[0] || "").join("") : "";
+  if (!out.trim()) throw new Error("empty");
+  return { text: out, detected: typeof d[2] === "string" ? d[2] : "" };
+}
+
 function Body({ c }) {
   return c.text.split(/(@[a-zA-Z0-9_]{2,20})/g).map((p, i) =>
     p.startsWith("@") && c.mentions.includes(p.slice(1).toLowerCase()) ? <span key={i} className="mn">{p}</span> : p);
@@ -85,7 +95,14 @@ function Item({ c, videoId, lang, reload, all, depth = 0 }) {
   const run = async (fn, ok) => { try { await fn(); if (ok) say(ok); await reload(); } catch (e) { say(e.message); if (e.code === "conflict") reload(); } };
 
   const getTr = async () => {
-    const r = await api(`/comments/${c.id}/translate`, { method: "POST", body: { lang } });
+    let r;
+    try { r = await api(`/comments/${c.id}/translate`, { method: "POST", body: { lang } }); }
+    catch (e) {
+      // The free hosting server's IP is often blocked by the free translators. This browser's own connection usually is not.
+      if (e.code !== "translation") throw e;
+      r = await browserTranslate(c.text, lang).catch(() => null);
+      if (!r) throw e;
+    }
     return r.text.trim() === c.text.trim() ? { text: `This comment is already in ${langName(lang)}.`, same: true } : r;
   };
   useEffect(() => { setTr(null); setTrErr(""); }, [lang]);        // a translation made for another language is no longer valid
