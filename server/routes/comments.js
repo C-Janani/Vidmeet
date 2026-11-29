@@ -53,8 +53,8 @@ const T_URL = {
   memory: process.env.TRANSLATE_MYMEMORY_URL || "https://api.mymemory.translated.net/get",
 };
 const T_TIMEOUT = 8000;
-const GEMINI_BUDGET = +process.env.GEMINI_BUDGET_MS || 22000;     // max total time spent on Gemini (all models and retries)
-const GEMINI_RETRY_MS = +process.env.GEMINI_RETRY_MS || 700;     // pause before a retry (700 ms, then 1.4 s)
+const GEMINI_BUDGET = +process.env.GEMINI_BUDGET_MS || 20000;     // max total time spent on Gemini (all models and retries)
+const GEMINI_RETRY_MS = +process.env.GEMINI_RETRY_MS || 700;     // pause between the two rounds
 console.log(process.env.GEMINI_API_KEY ? `[translate] Gemini is ON (model ${process.env.GEMINI_MODEL || "gemini-2.5-flash"})` : "[translate] Gemini is OFF: GEMINI_API_KEY not found in server/.env");
 const fetchJson = async (u, opt = {}) => {
   const { timeout = T_TIMEOUT, ...init } = opt;
@@ -70,21 +70,23 @@ const LANG_NAME = { en: "English", ta: "Tamil", hi: "Hindi", te: "Telugu", ml: "
 async function viaGemini(text, lang) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("no key");
-  // A renamed/retired/busy model must not break translation: try the next one. The lite model is usually far less loaded than flash.
+  // 503 "overloaded" is per model, so every model is tried once per round (flash, then the lighter lite model, then the others)
+  // and a second round follows after a short pause. A renamed/retired model just fails fast and the next one is used.
   const models = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"].filter(Boolean))];
   const deadline = Date.now() + GEMINI_BUDGET;   // overall cap, so the user is never left waiting on a busy Google server
+  const dead = new Set();                         // models that failed permanently (404, 400, blocked...) are skipped in round 2
   let lastErr;
-  for (const model of models) {
-    // 503 (overloaded), 429 (rate limit) and 500 are temporary: retry the same model after a short pause before moving on
-    for (let attempt = 0; attempt < 2; attempt++) {
+  for (let round = 0; round < 2; round++) {
+    for (const model of models) {
+      if (dead.has(model)) continue;
       if (Date.now() > deadline) throw lastErr || new Error("timeout");
       try { return await geminiOnce(text, lang, key, model); }
       catch (e) {
         lastErr = e;
-        if (!/^HTTP (429|500|502|503|504)$/.test(e.message) && e.name !== "TimeoutError") break;   // permanent error (404, 400, blocked...): next model
-        await new Promise((r) => setTimeout(r, GEMINI_RETRY_MS * (attempt + 1)));
+        if (!/^HTTP (429|500|502|503|504)$/.test(e.message) && e.name !== "TimeoutError") dead.add(model);
       }
     }
+    if (round === 0 && dead.size < models.length) await new Promise((r) => setTimeout(r, GEMINI_RETRY_MS));
   }
   throw lastErr;
 }
@@ -104,7 +106,7 @@ async function geminiOnce(text, lang, key, model) {
       ...(/2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
-  const d = await fetchJson(`${T_URL.gemini}/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), timeout: 10000 });
+  const d = await fetchJson(`${T_URL.gemini}/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), timeout: 8000 });
   const cand = d?.candidates?.[0];
   if (!cand || (cand.finishReason && !["STOP", "MAX_TOKENS"].includes(cand.finishReason)) || cand.finishReason === "MAX_TOKENS") throw new Error("blocked or cut: " + (cand?.finishReason || d?.promptFeedback?.blockReason || "no candidate"));
   const raw = (cand.content?.parts || []).map((x) => x.text || "").join("");
