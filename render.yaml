@@ -1,0 +1,29 @@
+# One Render service = backend + website. Put the youtube-app folder at the ROOT of the GitHub repo.
+services:
+  - type: web
+    name: youtube-app
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: MONGO_URI, sync: false }
+      - { key: CLIENT_URL, sync: false }        # your Render URL, https, no trailing slash
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: SMTP_HOST, value: smtp.gmail.com }
+      - { key: SMTP_PORT, value: "587" }
+      - { key: SMTP_USER, sync: false }
+      - { key: SMTP_PASS, sync: false }
+      - { key: MAIL_FROM, sync: false }
+      - { key: APP_NAME, value: YouTube }
+      - { key: RAZORPAY_KEY_ID, sync: false }
+      - { key: RAZORPAY_KEY_SECRET, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: ICE_SERVERS, sync: false }
+      - { key: MAX_UPLOAD_MB, value: "100" }
+      - { key: MEDIA_STORE_MB, value: "450" }
