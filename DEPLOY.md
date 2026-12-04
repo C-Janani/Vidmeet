@@ -38,3 +38,15 @@ Register + OTP mail, theme (5 AM to 12 PM IST light), upload a video, restart th
 
 ## Limits
 Videos up to 100 MB each; about 450 MB of videos in total (Atlas free tier). Delete old videos to free space.
+
+
+## E-mail on Render free (OTP and receipts)
+Render free web services block outbound SMTP (ports 25, 465, 587), so Gmail SMTP cannot work there. Use the Brevo HTTPS API:
+1. brevo.com -> free account -> SMTP & API -> API Keys -> create a key.
+2. Senders, domains & dedicated IPs -> Senders -> add your Gmail and verify it from the mail Brevo sends.
+3. Render -> your service -> Environment: BREVO_API_KEY=<key>, BREVO_SENDER=<that Gmail>. Save (it redeploys).
+4. Open https://YOUR-APP.onrender.com/api/health : it must show "mail":"brevo-api".
+If a receipt still fails, the real reason is in the Render logs (line starting with [receipt] or [mail]) and the invoice page has an "Email me this receipt" button.
+
+## Subtitles
+CC on the player turns subtitles on/off. If a video has no subtitle file, the first signed-in viewer who presses CC makes them automatically (needs GEMINI_API_KEY; first time takes about a minute). Settings -> Subtitles / CC -> Translate shows them in another language. Turn off Chrome's own "Live Caption" (chrome://settings/accessibility) to remove Chrome's separate caption box.

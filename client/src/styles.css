@@ -865,3 +865,23 @@ footer a{display:inline-block;margin:0 14px 6px 0}
 @keyframes handwave{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-14deg)}}
 @keyframes handpulse{50%{box-shadow:0 0 0 5px #f5b50a44}}
 @media(prefers-reduced-motion:reduce){.hand-b,.hand-b i{animation:none}}
+
+/* Subtitles drawn on the video (replaces the old caption box). Scales with the player: small on phones, big in theater and full screen. */
+.vp{container-type:inline-size}
+.subs{position:absolute;left:0;right:0;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 8px;pointer-events:none;z-index:2;transition:bottom .2s;text-align:center}
+.subs.up{bottom:64px}
+.subs span{display:inline-block;max-width:92%;background:rgba(8,8,8,.78);color:#fff;font-size:clamp(13px,2.6cqw,30px);line-height:1.4;padding:1px 9px;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 1px 2px #000}
+.subs .mk{font-size:clamp(12px,2cqw,18px);opacity:.9}
+.vp .pb.ccon{box-shadow:inset 0 -3px 0 var(--r2,#c00)}
+.vp:fullscreen .subs.up{bottom:84px}
+@media(max-width:600px){.subs.up{bottom:52px}.subs span{padding:0 6px}}
+
+/* Phones: one tidy row of player buttons (the volume slider, 10-second buttons and theater mode are hidden; keys/double-tap still work on tablets and desktops) */
+@media(max-width:560px){
+  .vr{flex-wrap:nowrap}
+  .vr input[type=range],.vr .rem,.vr .qbadge,.vr .pb[aria-label="Back 10 seconds"],.vr .pb[aria-label="Forward 10 seconds"],.vr .pb[aria-label="Theater mode"]{display:none}
+  .vr .tm{margin:0 4px!important;font-size:12px!important;white-space:nowrap}
+  .vc{padding:22px 8px 4px}
+  .pmenu{max-height:60vw}
+}
+@media(pointer:coarse){.vr .pb{min-width:40px;min-height:40px}}

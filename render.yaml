@@ -20,6 +20,8 @@ services:
       - { key: SMTP_USER, sync: false }
       - { key: SMTP_PASS, sync: false }
       - { key: MAIL_FROM, sync: false }
+      - { key: BREVO_API_KEY, sync: false }     # REQUIRED on Render free: SMTP ports are blocked there, so e-mails go through this HTTPS API
+      - { key: BREVO_SENDER, sync: false }      # sender e-mail verified in Brevo (your Gmail is fine)
       - { key: APP_NAME, value: YouTube }
       - { key: RAZORPAY_KEY_ID, sync: false }
       - { key: RAZORPAY_KEY_SECRET, sync: false }

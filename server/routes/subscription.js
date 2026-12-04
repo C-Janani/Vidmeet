@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { Subscription, Payment, User } from "../models.js";
 import { auth, h } from "../middleware.js";
 import { PLANS, PERIODS, compare, POLICIES } from "../plans.js";
-import { quote, activate, currentSub, scheduledSubs, syncPlan, httpErr, siteUrl } from "../billing.js";
+import { quote, activate, currentSub, scheduledSubs, syncPlan, httpErr, siteUrl, emailInvoice } from "../billing.js";
 import { trySendMail } from "../mailer.js";
 import { cancelEmail } from "../emailTemplates.js";
 import { invoicePdf } from "../invoicePdf.js";
@@ -129,7 +129,22 @@ r.get("/invoice/:id", h(async (req, res) => {
   const pay = await Payment.findOne({ _id: req.params.id, user: req.uid, status: "paid" });
   if (!pay) throw httpErr(404, "Invoice not found");
   const [sub, user] = [await Subscription.findById(pay.subscription), await User.findById(req.uid)];
-  res.json({ payment: pay, subscription: sub, user: { name: user.name, email: user.email }, support: process.env.SUPPORT_EMAIL || process.env.SMTP_USER || "" });
+  const payment = pay.toObject(); delete payment.emailError;   // the technical reason stays in the server logs and the database
+  res.json({ payment, subscription: sub, user: { name: user.name, email: user.email }, support: process.env.SUPPORT_EMAIL || process.env.SMTP_USER || "" });
+}));
+
+// "Send the receipt to my e-mail again" (works only for the user's own paid invoices; max one request per 30 seconds)
+const lastResend = new Map();
+r.post("/invoice/:id/email", h(async (req, res) => {
+  const pay = await Payment.findOne({ _id: req.params.id, user: req.uid, status: "paid" });
+  if (!pay) throw httpErr(404, "Invoice not found");
+  if (Date.now() - (lastResend.get(String(pay._id)) || 0) < 30e3) throw httpErr(429, "Please wait a few seconds before sending it again.");
+  lastResend.set(String(pay._id), Date.now());
+  const [sub, user] = [await Subscription.findById(pay.subscription), await User.findById(req.uid)];
+  const ok = await emailInvoice(user, pay, sub);
+  const fresh = await Payment.findById(pay._id);
+  if (!ok) throw httpErr(503, "The receipt could not be e-mailed yet. " + (process.env.NODE_ENV === "production" ? "Please try again in a few minutes." : fresh.emailError));
+  res.json({ ok: true, email: user.email });
 }));
 
 // Invoice as a PDF file (the same PDF that is attached to the receipt e-mail)

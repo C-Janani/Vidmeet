@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { User, Session, Subscription, Payment, Counter, WatchDay } from "./models.js";
 import { PLANS, PERIODS } from "./plans.js";
-import { trySendMail } from "./mailer.js";
+import { trySendMail, sendMailReason } from "./mailer.js";
 import { receiptEmail, expiryEmail } from "./emailTemplates.js";
 import { invoicePdf } from "./invoicePdf.js";
 
@@ -88,8 +88,15 @@ export async function emailInvoice(user, p, sub) {
   let attachments;
   try { attachments = [{ filename: `${sub.invoiceNo}.pdf`, content: await invoicePdf({ payment: p, subscription: sub, user, support: SUPPORT(), appName: process.env.APP_NAME || "YouTube" }), contentType: "application/pdf" }]; }
   catch (e) { console.error("Invoice PDF failed (e-mail is sent without the attachment):", e.message); }
-  if (!(await trySendMail({ to: user.email, subject: `Payment receipt ${sub.invoiceNo} - ${PLANS[p.plan].name} plan`, ...mail, attachments }))) return false; // not sent: emailSent stays false, retried later
-  await Payment.updateOne({ _id: p._id }, { emailSent: true });
+  const r = await sendMailReason({ to: user.email, subject: `Payment receipt ${sub.invoiceNo} - ${PLANS[p.plan].name} plan`, ...mail, attachments });
+  if (!r.ok) {   // not sent: the real reason is saved, and it is retried after 1 min, 5 min and 20 min, then hourly
+    console.error(`[receipt] e-mail to ${user.email} for ${sub.invoiceNo} failed: ${r.reason}`);
+    const n = (await Payment.findOneAndUpdate({ _id: p._id }, { emailError: r.reason, $inc: { emailTries: 1 } }, { new: true }))?.emailTries || 1;
+    const wait = [60e3, 5 * 60e3, 20 * 60e3][n - 1];
+    if (wait && process.env.NODE_ENV !== "test") setTimeout(() => emailInvoice(user, p, sub).catch(() => {}), wait).unref?.();
+    return false;
+  }
+  await Payment.updateOne({ _id: p._id }, { emailSent: true, emailError: "" });
   return true;
 }
 

@@ -2,6 +2,7 @@ import { execFile } from "child_process";
 import path from "path";
 import { Video } from "./models.js";
 import { pathOf, exists, removeFile, persist } from "./storage.js";
+import { autoCaptionsAfterUpload } from "./captions.js";
 
 // ---------------------------------------------------------------------------
 // ffmpeg pipeline: after an upload the server probes the file, makes a thumbnail if none was sent and
@@ -81,6 +82,7 @@ export async function processVideo(id) {
     }
     v = await Video.findById(id);
     const playable = v && ((friendly && exists(v.file)) || (v.renditions || []).length);
+    if (playable && info.hasAudio) autoCaptionsAfterUpload(id).catch(() => {});   // subtitles in the background, the video is playable already
     await Video.updateOne({ _id: id }, playable ? { status: "ready" } : { status: "failed", processingError: "This file could not be converted to a format browsers can play. Upload an MP4 (H.264 + AAC)." });
   } catch (e) {
     console.warn("[ffmpeg] processing failed:", e.stderr || e.message);

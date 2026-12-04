@@ -5,6 +5,8 @@ import path from "path";
 import { Video, Caption, Progress, User, WatchDay, WatchLater, ChannelSub, Playlist, Comment } from "../models.js";
 import { viewer, watchAccess, syncPlan, dayKey, httpErr } from "../billing.js";
 import { PLANS } from "../plans.js";
+import { limit } from "../ratelimit.js";
+import { TR_LANGS, captionState, captionError, generateAuto, translatedVtt, captionsReady } from "../captions.js";
 import { auth, h } from "../middleware.js";
 import { hasMedia, pick, qualityList } from "../media.js";
 import { enqueue, ffmpegReady } from "../transcode.js";
@@ -34,6 +36,7 @@ const r = Router();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const OWNER = "name username picture";
 const idStr = (x) => String(x?._id ?? x);
+const capList = (id) => Caption.find({ video: id, lang: { $not: /^tr-/ } }).select("lang label src").sort({ lang: 1 }).lean();   // "tr-..." entries are saved translations, not tracks
 
 // What the browser receives for a video. Internal file names are never exposed.
 function pub(v, me, extra = {}) {
@@ -151,7 +154,7 @@ r.get("/:id", h(async (req, res) => {
     me ? WatchLater.exists({ user: me._id, video: v._id }) : false,
   ]);
   const cap = PLANS[me?.plan || "free"].quality;
-  res.json(pub(v, me, { subscribers, subscribed: !!subscribed, saved: !!saved, qualities: qualityList(v, cap), maxQuality: cap, captions: await Caption.find({ video: v._id }).select("lang label").sort({ lang: 1 }).lean(), canManage: !!me && (idStr(v.owner) === idStr(me) || me.role === "admin") }));
+  res.json(pub(v, me, { subscribers, subscribed: !!subscribed, saved: !!saved, qualities: qualityList(v, cap), maxQuality: cap, captions: await capList(v._id), canManage: !!me && (idStr(v.owner) === idStr(me) || me.role === "admin") }));
 }));
 
 // Can this viewer watch this video? (file present, premium plan check, Free daily watch limit)
@@ -217,9 +220,31 @@ function toVtt(raw) {
 }
 const capUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 600 * 1024 } });
 r.get("/:id/captions/:file", h(async (req, res) => {
-  const c = await Caption.findOne({ video: req.params.id, lang: req.params.file.replace(/\.vtt$/i, "") }).lean();
+  const lang = req.params.file.replace(/\.vtt$/i, ""), to = String(req.query.to || "");
+  const head = { "Content-Type": "text/vtt; charset=utf-8", "Cross-Origin-Resource-Policy": "cross-origin" };
+  const c = /^tr-/.test(lang) ? null : await Caption.findOne({ video: req.params.id, lang }).lean();
   if (!c) return res.status(404).json({ message: "Captions not found" });
-  res.set({ "Content-Type": "text/vtt; charset=utf-8", "Cache-Control": "public, max-age=300", "Cross-Origin-Resource-Policy": "cross-origin" }).send(c.vtt);
+  if (!to || to === lang || to === c.src) return res.set({ ...head, "Cache-Control": "public, max-age=300" }).send(c.vtt);
+  // Translation: signed-in users only (it uses the translation service), and each translation is made once per video
+  if (!TR_LANGS[to]) throw httpErr(400, "Choose a language from the list");
+  if (!(await viewer(req))) throw httpErr(401, "Sign in to translate subtitles");
+  try { res.set({ ...head, "Cache-Control": "private, max-age=300" }).send(await translatedVtt(req.params.id, lang, to)); }
+  catch (e) { throw httpErr(e.status || 502, e.status ? e.message : "Translation is not available right now. Please try again in a moment."); }
+}));
+// Automatic subtitles for videos that have none (any signed-in viewer can start it; it is made once and kept)
+r.post("/:id/captions-auto", auth, limit({ name: "cap-auto", windowMs: 10 * 60e3, max: 12, by: (q) => q.uid }), h(async (req, res) => {
+  const [v, me] = [await Video.findById(req.params.id), await User.findById(req.uid)];
+  if (!v) throw httpErr(404, "Video not found");
+  const acc = await watchAccess(v, await syncPlan(me));
+  if (!acc.allowed && acc.reason !== "limit") throw httpErr(403, "You cannot watch this video");
+  if (await Caption.exists({ video: v._id, lang: "auto" })) return res.json({ status: "ready", captions: await capList(v._id) });
+  if (!(await captionsReady())) throw httpErr(503, "Automatic subtitles are not set up on this server yet.");
+  generateAuto(v._id);   // runs in the background: the browser asks /captions-status until it is ready
+  res.status(202).json({ status: "working" });
+}));
+r.get("/:id/captions-status", h(async (req, res) => {
+  const captions = await capList(req.params.id), st = captionState(req.params.id);
+  res.json({ status: captions.some((c) => c.lang === "auto") ? "ready" : st, error: st === "failed" ? captionError(req.params.id) : "", captions });
 }));
 r.post("/:id/captions", auth, capUpload.single("file"), h(async (req, res) => {
   const [v, me] = [await Video.findById(req.params.id), await User.findById(req.uid)];
@@ -228,17 +253,20 @@ r.post("/:id/captions", auth, capUpload.single("file"), h(async (req, res) => {
   const lang = String(req.body.lang || "en");
   if (!CAP_LANGS[lang]) throw httpErr(400, "Choose a caption language from the list");
   if (!req.file) throw httpErr(400, "Choose an .srt or .vtt file (max 600 KB)");
-  if (!(await Caption.exists({ video: v._id, lang })) && (await Caption.countDocuments({ video: v._id })) >= 6) throw httpErr(400, "A video can have at most 6 caption languages");
+  if (!(await Caption.exists({ video: v._id, lang })) && (await Caption.countDocuments({ video: v._id, lang: { $not: /^tr-/ } })) >= 6) throw httpErr(400, "A video can have at most 6 caption languages");
   const vtt = toVtt(req.file.buffer.toString("utf8"));
   await Caption.updateOne({ video: v._id, lang }, { video: v._id, lang, label: CAP_LANGS[lang], vtt }, { upsert: true });
-  res.json({ captions: await Caption.find({ video: v._id }).select("lang label").sort({ lang: 1 }).lean() });
+  await Caption.deleteMany({ video: v._id, lang: new RegExp("^tr-" + lang.replace(/[^\w-]/g, "") + "-") });
+  res.json({ captions: await capList(v._id) });
 }));
 r.delete("/:id/captions/:file", auth, h(async (req, res) => {
   const [v, me] = [await Video.findById(req.params.id), await User.findById(req.uid)];
   if (!v) throw httpErr(404, "Video not found");
   if (idStr(v.owner) !== idStr(me) && me.role !== "admin") throw httpErr(403, "You can only change captions of your own videos");
-  await Caption.deleteOne({ video: v._id, lang: req.params.file.replace(/\.vtt$/i, "") });
-  res.json({ captions: await Caption.find({ video: v._id }).select("lang label").sort({ lang: 1 }).lean() });
+  const lg = req.params.file.replace(/\.vtt$/i, "");
+  await Caption.deleteOne({ video: v._id, lang: lg });
+  await Caption.deleteMany({ video: v._id, lang: new RegExp("^tr-" + lg.replace(/[^\w-]/g, "") + "-") });
+  res.json({ captions: await capList(v._id) });
 }));
 
 // Delete (owner or admin): the file, thumbnail and everything that points to the video

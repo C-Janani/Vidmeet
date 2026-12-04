@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, url, upload } from "../api.js";
 import { useApp } from "../context.jsx";
 import { Icon } from "../icons.jsx";
-import { fmt, ago, views } from "../util.js";
+import { fmt, ago, views, parseVtt, cueAt } from "../util.js";
 import { Thumb, Avatar, ErrorBox, CATEGORIES } from "../components/Bits.jsx";
 import { SubscribeButton } from "./Channel.jsx";
 import Comments from "../components/Comments.jsx";
@@ -11,11 +11,15 @@ import Comments from "../components/Comments.jsx";
 const RATES = [0.5, 1, 1.25, 1.5, 2];
 const COMPLETE = 0.9; // mark as completed after 90% watched
 const COUNTDOWN = 5;  // autoplay countdown seconds
+// Languages a viewer can translate the subtitles into (same list as the server)
+const TR = [["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["te", "Telugu"], ["ml", "Malayalam"], ["kn", "Kannada"], ["bn", "Bengali"], ["mr", "Marathi"], ["gu", "Gujarati"], ["pa", "Punjabi"], ["ur", "Urdu"], ["fr", "French"], ["es", "Spanish"], ["de", "German"], ["ar", "Arabic"], ["ja", "Japanese"], ["zh-CN", "Chinese"], ["ru", "Russian"]];
+const trName = (c) => (TR.find((x) => x[0] === c) || [])[1] || c;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function Player({ v, next, onNext, setTheater }) {
   const { user, say } = useApp();
   const vid = useRef(), wrap = useRef(), pv = useRef(), cv = useRef(), hideT = useRef(), last = useRef({ t: 0, d: 0 });
-  const [S, set] = useState({ play: false, t: 0, dur: 0, buf: 0, vol: 1, muted: false, rate: 1, show: true, cc: false, wait: true, err: false, limit: false });
+  const [S, set] = useState({ play: false, t: 0, dur: 0, buf: 0, vol: 1, muted: false, rate: 1, show: true, wait: true, err: false, limit: false });
   const [count, setCount] = useState(null);
   const [hv, setHv] = useState(null);
   const up = (p) => set((s) => ({ ...s, ...p }));
@@ -85,13 +89,90 @@ function Player({ v, next, onNext, setTheater }) {
       else say("Picture-in-Picture is not supported in this browser");
     } catch (e) { say(e?.name === "NotAllowedError" ? "Tap the video once, then try again" : "Picture-in-Picture is not available for this video"); }
   };
-  const cc = () => {
-    const tr = [...vid.current.textTracks];
-    if (!tr.length) return say(v.canManage ? "No captions yet. Use the Captions button under the video to add an .srt or .vtt file." : "The uploader has not added captions to this video.");
-    const cur = tr.findIndex((t) => t.mode === "showing"), nx = cur + 1;   // off -> first language -> next language -> off
-    tr.forEach((t) => (t.mode = "disabled"));
-    if (nx < tr.length) { tr[nx].mode = "showing"; up({ cc: true }); say("Captions: " + (tr[nx].label || tr[nx].language)); } else { up({ cc: false }); say("Captions off"); }
+  // ---------- Subtitles (CC) ----------
+  // Lines come from the server (uploaded .srt/.vtt, or made automatically from the audio) and can be translated.
+  // They are drawn on top of the video like normal subtitles. In Picture-in-Picture they are given to the browser as a real caption track.
+  const [tracks, setTracks] = useState(v.captions || []);
+  const [cap, setCap] = useState(() => ({ on: false, src: localStorage.getItem("cc_src") || "", to: localStorage.getItem("cc_to") || "", status: "idle" }));   // status: idle | loading | making | ready | error
+  const [cues, setCues] = useState([]);
+  const [inPip, setInPip] = useState(false);
+  const alive = useRef(true), reqId = useRef(0), nat = useRef(null);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { setTracks(v.captions || []); }, [v.captions]);
+
+  const loadCues = async (src, to) => {
+    const id = ++reqId.current;
+    setCap((c) => ({ ...c, on: true, src, to, status: "loading" }));
+    try {
+      const r = await fetch(url(`/videos/${v._id}/captions/${encodeURIComponent(src)}.vtt` + (to ? `?to=${encodeURIComponent(to)}` : "")), { headers: tk ? { Authorization: "Bearer " + tk } : {} });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || "Subtitles could not be loaded"); }
+      const list = parseVtt(await r.text());
+      if (id !== reqId.current || !alive.current) return;
+      if (!list.length) throw new Error("These subtitles have no lines");
+      setCues(list); setCap((c) => ({ ...c, status: "ready" }));
+    } catch (e) {
+      if (id !== reqId.current || !alive.current) return;
+      setCues([]); setCap((c) => ({ ...c, status: "error" })); say(e.message);
+    }
   };
+  const remember = (src, to) => { localStorage.setItem("cc_src", src || ""); localStorage.setItem("cc_to", to || ""); localStorage.setItem("cc_on", "1"); };
+  // Make subtitles from the audio (first viewer who asks; kept for everybody afterwards)
+  const generate = async (to) => {
+    if (!user) return say("Sign in to create subtitles for this video");
+    setCap((c) => ({ ...c, on: true, to, status: "making" })); setMenu("");
+    try {
+      let r = await api(`/videos/${v._id}/captions-auto`, { method: "POST" });
+      for (let i = 0; r.status !== "ready" && i < 150; i++) {
+        await sleep(3000);
+        if (!alive.current) return;
+        r = await api(`/videos/${v._id}/captions-status`);
+        if (r.status === "failed") throw new Error(r.error || "Subtitles could not be made for this video");
+      }
+      if (r.status !== "ready") throw new Error("Subtitles are taking long. Try again in a minute.");
+      if (!alive.current) return;
+      setTracks(r.captions || []); remember("auto", to); await loadCues("auto", to);
+    } catch (e) { if (alive.current) { setCap((c) => ({ ...c, on: false, status: "error" })); say(e.message); } }
+  };
+  // Show subtitles in a track and language. src = track (lang code or "auto"), to = translate into this language ("" = as spoken)
+  const showCC = (src, to = "") => {
+    if (to && !user) { say("Sign in to translate subtitles"); to = ""; }
+    remember(src, to); loadCues(src, to);
+  };
+  const offCC = () => { reqId.current++; setCap((c) => ({ ...c, on: false, status: "idle" })); localStorage.setItem("cc_on", ""); };
+  // The CC button and the C key: on / off
+  const cc = () => {
+    if (cap.on) { offCC(); say("Subtitles off"); return; }
+    if (!tracks.length) { generate(cap.to); say("Making subtitles…"); return; }
+    showCC(tracks.some((t) => t.lang === cap.src) ? cap.src : tracks[0].lang, cap.to);
+  };
+  // Subtitle text for the current time (plain text, one line per row)
+  const subLine = cap.on && cap.status === "ready" && !inPip ? cueAt(cues, S.t) : "";
+
+  // Picture-in-Picture: the browser draws only the video there, so the lines are given to it as a real caption track
+  useEffect(() => {
+    const x = vid.current; if (!x) return;
+    const on = () => setInPip(true), off = () => setInPip(false), wk = () => setInPip(x.webkitPresentationMode === "picture-in-picture");
+    x.addEventListener("enterpictureinpicture", on); x.addEventListener("leavepictureinpicture", off); x.addEventListener("webkitpresentationmodechanged", wk);
+    setInPip(document.pictureInPictureElement === x);
+    return () => { x.removeEventListener("enterpictureinpicture", on); x.removeEventListener("leavepictureinpicture", off); x.removeEventListener("webkitpresentationmodechanged", wk); };
+  }, [tries, want]);
+  useEffect(() => {
+    const x = vid.current; if (!x) return;
+    if (!nat.current || nat.current.el !== x) nat.current = { el: x, tr: null };
+    const n = nat.current;
+    if (inPip && cap.on && cues.length && typeof VTTCue !== "undefined") {
+      if (!n.tr) n.tr = x.addTextTrack("captions", "Subtitles", cap.to || "und");
+      [...(n.tr.cues || [])].forEach((c) => n.tr.removeCue(c));
+      cues.forEach((c) => { try { n.tr.addCue(new VTTCue(c.start, c.end, c.text)); } catch {} });
+      n.tr.mode = "showing";
+    } else if (n.tr) n.tr.mode = "disabled";
+  }, [inPip, cap.on, cues, tries, want]);
+  // Keep subtitles on for the next video when the viewer left them on (never makes new subtitles by itself)
+  useEffect(() => {
+    if (localStorage.getItem("cc_on") && tracks.length && !cap.on) showCC(tracks.some((t) => t.lang === cap.src) ? cap.src : tracks[0].lang, cap.to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const ccLabel = !cap.on ? "Off" : (tracks.find((t) => t.lang === cap.src)?.label || "On") + (cap.to ? " → " + trName(cap.to) : "");
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -143,7 +224,7 @@ function Player({ v, next, onNext, setTheater }) {
 
   return (
     <div ref={wrap} className={"vp" + (shown ? "" : " hidec")} onMouseMove={wake} onMouseLeave={() => vid.current && !vid.current.paused && up({ show: false })}>
-      <video ref={vid} key={tries + ":" + want} src={src} preload="metadata" playsInline disablePictureInPicture={false} crossOrigin={(v.captions || []).length ? "anonymous" : undefined} onClick={() => { if (menu) return setMenu(""); toggle(); }} onDoubleClick={full}
+      <video ref={vid} key={tries + ":" + want} src={src} preload="metadata" playsInline disablePictureInPicture={false} onClick={() => { if (menu) return setMenu(""); toggle(); }} onDoubleClick={full}
         onLoadedMetadata={onMeta}
         onTimeUpdate={(e) => { const x = e.target, b = x.buffered; last.current = { t: x.currentTime, d: x.duration }; up({ t: x.currentTime, buf: b.length ? b.end(b.length - 1) : 0 }); }}
         onPlay={() => { document.querySelectorAll("video").forEach((o) => o !== vid.current && o.pause()); up({ play: true }); setCount(null); }}
@@ -151,8 +232,10 @@ function Player({ v, next, onNext, setTheater }) {
         onWaiting={() => up({ wait: true })} onPlaying={() => up({ wait: false })} onCanPlay={() => up({ wait: false })}
         onEnded={() => { up({ play: false }); save(); if (next) setCount(COUNTDOWN); }}
         onError={diagnose}>
-        {(v.captions || []).map((c) => <track key={c.lang} kind="subtitles" srcLang={c.lang} label={c.label} src={url(`/videos/${v._id}/captions/${c.lang}.vtt`)} />)}
       </video>
+      {cap.on && (subLine || cap.status === "making" || cap.status === "loading") && <div className={"subs" + (shown ? " up" : "")} aria-live="off">
+        {cap.status === "making" ? <span className="mk">Making subtitles… first time only, about a minute</span> : cap.status === "loading" ? <span className="mk">Loading subtitles…</span> : subLine.split("\n").map((l, i) => <span key={i}>{l}</span>)}
+      </div>}
       <video ref={pv} src={src.replace(/([?&])q=\d+&?/, "$1")} muted preload="metadata" style={{ display: "none" }}
         onSeeked={() => { try { cv.current.getContext("2d").drawImage(pv.current, 0, 0, 160, 90); } catch {} }} />
       {S.limit && <div className="ov"><b>Daily watch limit reached</b><div>The Free plan allows 60 minutes a day.</div><div><Link to="/premium"><button className="red">View plans</button></Link></div></div>}
@@ -178,7 +261,7 @@ function Player({ v, next, onNext, setTheater }) {
           <button className="pb" onClick={() => seek(10)} aria-label="Forward 10 seconds"><Icon n="fwd10" /></button>
           <button className="pb" onClick={mute} aria-label="Mute"><Icon n={S.muted || !S.vol ? "mute" : "vol"} /></button>
           <input type="range" min="0" max="1" step="0.01" value={S.muted ? 0 : S.vol} onChange={(e) => setVol(+e.target.value)} style={{ width: 80 }} aria-label="Volume" />
-          <span style={{ fontSize: 13, margin: "0 8px" }}>{fmt(S.t)} / {fmt(S.dur)} · -{fmt(S.dur - S.t)}</span>
+          <span className="tm" style={{ fontSize: 13, margin: "0 8px" }}>{fmt(S.t)} / {fmt(S.dur)}<span className="rem"> · -{fmt(S.dur - S.t)}</span></span>
           {done && <span className="m" style={{ color: "#8f8", display: "inline-flex", alignItems: "center", gap: 4 }}><Icon n="check" size={14} /> Completed</span>}
           <span style={{ flex: 1 }} />
           {h > 0 && <span className="qbadge" title="Current video quality">{h}p{h >= 720 && <sup>HD</sup>}</span>}
@@ -187,6 +270,7 @@ function Player({ v, next, onNext, setTheater }) {
             {menu && <div className="pmenu" role="menu" onClick={(e) => e.stopPropagation()}>
               {menu === "main" && <>
                 <button role="menuitem" onClick={() => setMenu("quality")}><span>Quality</span><span className="m2">{want ? `${want}p` : autoH ? `Auto (${autoH}p)` : "Auto"} ›</span></button>
+                <button role="menuitem" onClick={() => setMenu("cc")}><span>Subtitles / CC</span><span className="m2">{ccLabel} ›</span></button>
                 <button role="menuitem" onClick={() => setMenu("speed")}><span>Playback speed</span><span className="m2">{S.rate === 1 ? "Normal" : S.rate + "×"} ›</span></button>
               </>}
               {menu === "quality" && <>
@@ -195,13 +279,25 @@ function Player({ v, next, onNext, setTheater }) {
                 <button role="menuitemradio" aria-checked={!want} onClick={() => pickQuality(null)}><span>{!want ? "✓ " : ""}Auto{autoH ? ` (${autoH}p)` : ""}</span></button>
                 {quals.length <= 1 && <div className="m2" style={{ padding: "6px 14px", whiteSpace: "normal", maxWidth: 220 }}>Only the uploaded quality exists for this video.</div>}
               </>}
+              {menu === "cc" && <>
+                <button className="back" onClick={() => setMenu("main")}>‹ Subtitles / CC</button>
+                <button role="menuitemradio" aria-checked={!cap.on} onClick={() => { offCC(); setMenu(""); }}><span>{!cap.on ? "✓ " : ""}Off</span></button>
+                {tracks.map((t) => <button key={t.lang} role="menuitemradio" aria-checked={cap.on && cap.src === t.lang} onClick={() => { showCC(t.lang, cap.to); setMenu(""); }}><span>{cap.on && cap.src === t.lang ? "✓ " : ""}{t.label}</span></button>)}
+                {!tracks.length && <button role="menuitem" onClick={() => generate(cap.to)}><span>Make subtitles automatically</span></button>}
+                <button role="menuitem" onClick={() => setMenu("ccto")}><span>Translate</span><span className="m2">{cap.to ? trName(cap.to) : "Off"} ›</span></button>
+              </>}
+              {menu === "ccto" && <>
+                <button className="back" onClick={() => setMenu("cc")}>‹ Translate subtitles</button>
+                <button role="menuitemradio" aria-checked={!cap.to} onClick={() => { if (cap.on && tracks.length) showCC(cap.src, ""); else setCap((c) => ({ ...c, to: "" })); remember(cap.src, ""); setMenu(""); }}><span>{!cap.to ? "✓ " : ""}As spoken</span></button>
+                {TR.map(([c, n]) => <button key={c} role="menuitemradio" aria-checked={cap.to === c} onClick={() => { if (!user) { say("Sign in to translate subtitles"); return; } if (!tracks.length) { generate(c); return; } showCC(tracks.some((t) => t.lang === cap.src) ? cap.src : tracks[0].lang, c); setMenu(""); }}><span>{cap.to === c ? "✓ " : ""}{n}</span></button>)}
+              </>}
               {menu === "speed" && <>
                 <button className="back" onClick={() => setMenu("main")}>‹ Playback speed</button>
                 {RATES.map((r) => <button key={r} role="menuitemradio" aria-checked={S.rate === r} onClick={() => { rate(r); setMenu(""); }}><span>{S.rate === r ? "✓ " : ""}{r === 1 ? "Normal" : r + "×"}</span></button>)}
               </>}
             </div>}
           </span>
-          <button className="pb" onClick={cc} aria-label="Captions"><Icon n="cc" /></button>
+          <button className={"pb" + (cap.on ? " ccon" : "")} onClick={cc} aria-label="Subtitles" aria-pressed={cap.on} title="Subtitles (c)"><Icon n="cc" /></button>
           <button className="pb" onClick={pip} aria-label="Picture in picture"><Icon n="pip" /></button>
           <button className="pb" onClick={() => setTheater((a) => !a)} aria-label="Theater mode"><Icon n="theater" /></button>
           <button className="pb" onClick={full} aria-label="Full screen"><Icon n="full" /></button>

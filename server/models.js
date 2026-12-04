@@ -97,7 +97,7 @@ export const Payment = model("Payment", new Schema({
   plan: String, period: String, action: String,   // action: new | renew | upgrade | downgrade
   amount: Number, credit: { type: Number, default: 0 }, currency: { type: String, default: "INR" }, // amount in paise
   status: { type: String, enum: ["created", "paid", "failed", "cancelled"], default: "created" },
-  failReason: String, paidAt: Date, emailSent: { type: Boolean, default: false },
+  failReason: String, paidAt: Date, emailSent: { type: Boolean, default: false }, emailError: { type: String, default: "" }, emailTries: { type: Number, default: 0 },
   subscription: { type: Schema.Types.ObjectId, ref: "Subscription" },
 }, { timestamps: true }).index({ user: 1, createdAt: -1 }));
 
@@ -176,6 +176,6 @@ export const Playlist = model("Playlist", new Schema({
 // Captions / subtitles. Stored as WebVTT text in the database (not on the disk), so they survive Render restarts.
 export const Caption = model("Caption", new Schema({
   video: { type: Schema.Types.ObjectId, ref: "Video", index: true },
-  lang: { type: String, required: true }, label: { type: String, default: "" },
+  lang: { type: String, required: true }, label: { type: String, default: "" }, src: { type: String, default: "" },
   vtt: { type: String, required: true },
 }, { timestamps: true }).index({ video: 1, lang: 1 }, { unique: true }));

@@ -16,7 +16,7 @@ import commentRoutes from "./routes/comments.js";
 import channelRoutes from "./routes/channels.js";
 import playlistRoutes from "./routes/playlists.js";
 import adminRoutes from "./routes/admin.js";
-import { checkMailSetup } from "./mailer.js";
+import { checkMailSetup, mailMode } from "./mailer.js";
 import { startTranscoding } from "./transcode.js";
 import { User } from "./models.js";
 import meetingRoutes, { meetingStore } from "./routes/meetings.js";
@@ -42,7 +42,7 @@ app.use((_q, res, next) => { res.set("X-Content-Type-Options", "nosniff"); next(
 // The raw body is kept only for the Razorpay webhook, whose signature is computed over the exact bytes
 app.use(express.json({ limit: "200kb", verify: (req, _res, buf) => { if (req.originalUrl.startsWith("/api/subscription/webhook")) req.rawBody = buf; } }));
 
-app.get("/api/health", (_q, res) => res.json({ ok: true, translate: { gemini: !!process.env.GEMINI_API_KEY }, turn: !!process.env.ICE_SERVERS, mail: !!process.env.SMTP_PASS }));
+app.get("/api/health", (_q, res) => res.json({ ok: true, translate: { gemini: !!process.env.GEMINI_API_KEY }, turn: !!process.env.ICE_SERVERS, mail: mailMode() }));
 app.use("/api/auth", authRoutes);
 app.use("/api/videos", videoRoutes);
 app.use("/api/security", securityRoutes);

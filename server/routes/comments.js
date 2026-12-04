@@ -53,8 +53,6 @@ const T_URL = {
   memory: process.env.TRANSLATE_MYMEMORY_URL || "https://api.mymemory.translated.net/get",
 };
 const T_TIMEOUT = 8000;
-const GEMINI_BUDGET = +process.env.GEMINI_BUDGET_MS || 20000;     // max total time spent on Gemini (all models and retries)
-const GEMINI_RETRY_MS = +process.env.GEMINI_RETRY_MS || 700;     // pause between the two rounds
 console.log(process.env.GEMINI_API_KEY ? `[translate] Gemini is ON (model ${process.env.GEMINI_MODEL || "gemini-2.5-flash"})` : "[translate] Gemini is OFF: GEMINI_API_KEY not found in server/.env");
 const fetchJson = async (u, opt = {}) => {
   const { timeout = T_TIMEOUT, ...init } = opt;
@@ -70,23 +68,10 @@ const LANG_NAME = { en: "English", ta: "Tamil", hi: "Hindi", te: "Telugu", ml: "
 async function viaGemini(text, lang) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("no key");
-  // 503 "overloaded" is per model, so every model is tried once per round (flash, then the lighter lite model, then the others)
-  // and a second round follows after a short pause. A renamed/retired model just fails fast and the next one is used.
-  const models = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"].filter(Boolean))];
-  const deadline = Date.now() + GEMINI_BUDGET;   // overall cap, so the user is never left waiting on a busy Google server
-  const dead = new Set();                         // models that failed permanently (404, 400, blocked...) are skipped in round 2
+  const models = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"].filter(Boolean))];
   let lastErr;
-  for (let round = 0; round < 2; round++) {
-    for (const model of models) {
-      if (dead.has(model)) continue;
-      if (Date.now() > deadline) throw lastErr || new Error("timeout");
-      try { return await geminiOnce(text, lang, key, model); }
-      catch (e) {
-        lastErr = e;
-        if (!/^HTTP (429|500|502|503|504)$/.test(e.message) && e.name !== "TimeoutError") dead.add(model);
-      }
-    }
-    if (round === 0 && dead.size < models.length) await new Promise((r) => setTimeout(r, GEMINI_RETRY_MS));
+  for (const model of models) {   // a renamed/retired/busy model must not break translation: try the next one
+    try { return await geminiOnce(text, lang, key, model); } catch (e) { lastErr = e; }
   }
   throw lastErr;
 }
@@ -106,7 +91,7 @@ async function geminiOnce(text, lang, key, model) {
       ...(/2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
-  const d = await fetchJson(`${T_URL.gemini}/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), timeout: 8000 });
+  const d = await fetchJson(`${T_URL.gemini}/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), timeout: 20000 });
   const cand = d?.candidates?.[0];
   if (!cand || (cand.finishReason && !["STOP", "MAX_TOKENS"].includes(cand.finishReason)) || cand.finishReason === "MAX_TOKENS") throw new Error("blocked or cut: " + (cand?.finishReason || d?.promptFeedback?.blockReason || "no candidate"));
   const raw = (cand.content?.parts || []).map((x) => x.text || "").join("");
@@ -144,7 +129,7 @@ const chunks = (text, max = 450) => {
 async function viaMemory(text, lang) {
   const done = [];
   for (const c of chunks(text)) {
-    const d = await fetchJson(`${T_URL.memory}?q=${encodeURIComponent(c)}&langpair=${encodeURIComponent("Autodetect|" + lang)}${process.env.MYMEMORY_EMAIL ? "&de=" + encodeURIComponent(process.env.MYMEMORY_EMAIL) : ""}`);   // an e-mail raises the free daily quota
+    const d = await fetchJson(`${T_URL.memory}?q=${encodeURIComponent(c)}&langpair=${encodeURIComponent("Autodetect|" + lang)}`);
     const t = d?.responseData?.translatedText;
     if (+d?.responseStatus !== 200 || !t || /MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID (LANGUAGE|EMAIL)|PLEASE SELECT/i.test(t)) throw new Error("memory: " + (d?.responseDetails || "no result"));
     done.push(decodeEntities(t));
@@ -160,7 +145,7 @@ async function viaLingva(text, lang) {
   return { text: d.translation, detected: d?.info?.detectedSource || "" };
 }
 
-async function translateText(text, lang) {
+export async function translateText(text, lang) {
   const tried = [];
   for (const [name, fn] of [["gemini", viaGemini], ["cloud", viaCloud], ["web", viaWeb], ["memory", viaMemory], ["lingva", viaLingva]]) {
     try { const out = await fn(text, lang); if (out.text.trim()) return out; }
