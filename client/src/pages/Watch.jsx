@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, url, upload } from "../api.js";
@@ -233,7 +234,7 @@ function Player({ v, next, onNext, setTheater }) {
         onEnded={() => { up({ play: false }); save(); if (next) setCount(COUNTDOWN); }}
         onError={diagnose}>
       </video>
-      {cap.on && (subLine || cap.status === "making" || cap.status === "loading") && <div className={"subs" + (shown ? " up" : "")} aria-live="off">
+      {cap.on && (subLine || cap.status === "making" || cap.status === "loading") && <div className={"ccsub" + (shown ? " up" : "")} aria-live="off">
         {cap.status === "making" ? <span className="mk">Making subtitles… first time only, about a minute</span> : cap.status === "loading" ? <span className="mk">Loading subtitles…</span> : subLine.split("\n").map((l, i) => <span key={i}>{l}</span>)}
       </div>}
       <video ref={pv} src={src.replace(/([?&])q=\d+&?/, "$1")} muted preload="metadata" style={{ display: "none" }}
