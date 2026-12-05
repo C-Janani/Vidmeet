@@ -60,7 +60,7 @@ async function gemini({ system, parts, schema, timeout = 90000, maxOutputTokens 
         generationConfig: { temperature: 0.1, maxOutputTokens, responseMimeType: "application/json", responseSchema: schema, ...(/2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       };
       const res = await fetch(`${BASE}/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
       const d = await res.json(), cand = d?.candidates?.[0];
       if (!cand || cand.finishReason === "MAX_TOKENS" || (cand.finishReason && cand.finishReason !== "STOP")) throw new Error("blocked or cut: " + (cand?.finishReason || d?.promptFeedback?.blockReason || "no candidate"));
       return JSON.parse((cand.content?.parts || []).map((x) => x.text || "").join("").replace(/^```(?:json)?|```$/g, "").trim());
@@ -93,13 +93,16 @@ async function pieceCues(file, offset, len) {
   } finally { fs.promises.unlink(mp3).catch(() => {}); }
 }
 
-const working = new Map(), failed = new Map();
+const working = new Map(), failed = new Map(), failedAt = new Map();
+const COOLDOWN = 10 * 60e3;   // after a failure the same video is not tried again for 10 minutes (protects the free Gemini quota)
+const nice = (e) => (e.http === 429 ? "The free Gemini limit is used up for now. Try again later (it resets daily) or use another API key." : e.http === 400 || e.http === 403 ? "The Gemini API key is not valid. Check GEMINI_API_KEY on the server." : String(e.message || e).slice(0, 200));
 export const captionState = (id) => (working.has(String(id)) ? "working" : failed.has(String(id)) ? "failed" : "none");
 export const captionError = (id) => failed.get(String(id)) || "";
 
 export function generateAuto(id) {
   id = String(id);
   if (working.has(id)) return working.get(id);
+  if (failed.has(id) && Date.now() - (failedAt.get(id) || 0) < COOLDOWN) return Promise.resolve(false);   // recently failed: no new Gemini calls
   failed.delete(id);
   const job = (async () => {
     const v = await Video.findById(id);
@@ -121,7 +124,7 @@ export function generateAuto(id) {
     await Caption.updateOne({ video: v._id, lang: "auto" }, { video: v._id, lang: "auto", label: "Auto-generated", src: lang, vtt: buildVtt(all) }, { upsert: true });
     await Caption.deleteMany({ video: v._id, lang: /^tr-auto-/ });
     return true;
-  })().catch((e) => { failed.set(id, String(e.message || e).slice(0, 200)); console.warn(`[captions] ${id}: ${e.message}`); return false; })
+  })().catch((e) => { failed.set(id, nice(e)); failedAt.set(id, Date.now()); console.warn(`[captions] ${id}: ${e.message}${e.http ? " (HTTP " + e.http + ")" : ""}`); return false; })
     .finally(() => working.delete(id));
   working.set(id, job);
   return job;
