@@ -87,6 +87,7 @@ export default function ShortsViewer() {
   const [list, setList] = useState(null), [err, setErr] = useState("");
   const [cur, setCur] = useState(0), [muted, setMuted] = useState(false), [cm, setCm] = useState(null);
   const box = useRef(), start = useRef(id), refs = useRef([]);
+const wheelLock = useRef(false);
 
   const load = useCallback(async () => {
     setErr(""); setList(null);
@@ -121,7 +122,22 @@ export default function ShortsViewer() {
   useEffect(() => { setCm(null); }, [cur]);
 
   const go = (d) => { const i = Math.min(Math.max(0, cur + d), (list?.length || 1) - 1); refs.current[i]?.scrollIntoView({ block: "start", behavior: "smooth" }); };
-  useEffect(() => {
+  const handleWheel = (e) => {
+  if (Math.abs(e.deltaY) < 20) return;
+
+  e.preventDefault();
+
+  if (wheelLock.current) return;
+
+  wheelLock.current = true;
+
+  go(e.deltaY > 0 ? 1 : -1);
+
+  window.setTimeout(() => {
+    wheelLock.current = false;
+  }, 700);
+};
+ useEffect(() => {
     const k = (e) => {
       if (/input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable) return;
       if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); go(1); }
@@ -145,7 +161,7 @@ export default function ShortsViewer() {
   if (!list.length) return <p className="m">No Shorts yet. Use Create → Short to upload one.</p>;
   return (
     <div className="rl-wrap">
-      <div className="rl" ref={box}>
+      <div className="rl" ref={box} onWheel={handleWheel}>
         {list.map((v, i) => (
           <div key={v._id} data-i={i} ref={(el) => (refs.current[i] = el)} className="rl-slot">
             <Reel v={v} active={i === cur} near={Math.abs(i - cur) <= 1} muted={muted} setMuted={setMuted} onReact={react} onComments={setCm} onShare={share} />
