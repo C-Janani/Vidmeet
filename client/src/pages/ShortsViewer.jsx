@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Bookmark } from "lucide-react";
 import { api, url } from "../api.js";
 import { useApp } from "../context.jsx";
 import { Icon } from "../icons.jsx";
@@ -9,7 +10,7 @@ import Comments from "../components/Comments.jsx";
 const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n || 0));
 
 // One short: a 9:16 player with its action buttons. Only the active short (and its neighbours) load a video file.
-function Reel({ v, active, near, muted, setMuted, onReact, onComments, onShare }) {
+function Reel({ v, active, near, muted, setMuted, saved, onReact, onComments, onSave, onShare }) {
   const ref = useRef(), seen = useRef(false), last = useRef(0);
   const { user, say } = useApp();
   const [playing, setPlaying] = useState(false), [pct, setPct] = useState(0), [err, setErr] = useState(false), [wait, setWait] = useState(true);
@@ -74,6 +75,7 @@ function Reel({ v, active, near, muted, setMuted, onReact, onComments, onShare }
         <button className={v.myReaction === "like" ? "on" : ""} onClick={() => onReact(v, "like")} aria-pressed={v.myReaction === "like"}><span><Icon n="like" size={24} fill={v.myReaction === "like"} /></span>{compact(v.likes)}</button>
         <button className={v.myReaction === "dislike" ? "on" : ""} onClick={() => onReact(v, "dislike")} aria-pressed={v.myReaction === "dislike"}><span><Icon n="dislike" size={24} fill={v.myReaction === "dislike"} /></span>Dislike</button>
         <button onClick={() => onComments(v)}><span><Icon n="comment" size={24} /></span>Comments</button>
+        <button className={saved ? "on" : ""} onClick={() => onSave(v)} aria-pressed={saved} aria-label={saved ? "Remove from saved videos" : "Save to Watch later"}><span><Bookmark className="i" size={24} strokeWidth={1.9} aria-hidden="true" fill={saved ? "currentColor" : "none"} /></span>{saved ? "Saved" : "Save"}</button>
         <button onClick={() => onShare(v)}><span><Icon n="share" size={24} /></span>Share</button>
       </div>
     </section>
@@ -86,7 +88,8 @@ export default function ShortsViewer() {
   const { user, say } = useApp();
   const [list, setList] = useState(null), [err, setErr] = useState("");
   const [cur, setCur] = useState(0), [muted, setMuted] = useState(false), [cm, setCm] = useState(null);
-  const box = useRef(), start = useRef(id), refs = useRef([]);
+  const [saved, setSaved] = useState(() => new Set());
+  const box = useRef(), start = useRef(id), refs = useRef([]), saving = useRef(new Set());
 const wheelLock = useRef(false);
 
   const load = useCallback(async () => {
@@ -100,6 +103,14 @@ const wheelLock = useRef(false);
     } catch (e) { setErr(e.message); }
   }, []);
   useEffect(() => { load(); }, [load, user?.id]);
+
+  // Which Shorts are already in the user's Watch later (the same list the Save button on the watch page uses)
+  useEffect(() => {
+    if (!user) { setSaved(new Set()); return; }
+    let live = true;
+    api("/videos/watch-later").then((rows) => { if (live) setSaved(new Set(rows.map((x) => String(x._id)))); }).catch(() => {});
+    return () => { live = false; };
+  }, [user?.id]);
 
   // jump to the Short that was opened
   useEffect(() => {
@@ -156,6 +167,20 @@ const wheelLock = useRef(false);
     try { if (navigator.share) await navigator.share({ title: v.title, url: link }); else { await navigator.clipboard.writeText(link); say("Link copied"); } } catch {}
   };
 
+  // Save / unsave: the same toggle endpoint the watch page uses (POST /videos/:id/watch-later)
+  const save = async (v) => {
+    if (!user) return nav("/login", { state: { from: "/shorts/" + v._id } });
+    const key = String(v._id);
+    if (saving.current.has(key)) return;
+    saving.current.add(key);
+    try {
+      const r = await api(`/videos/${v._id}/watch-later`, { method: "POST" });
+      setSaved((s) => { const n = new Set(s); if (r.saved) n.add(key); else n.delete(key); return n; });
+      say(r.saved ? "Saved to Watch later" : "Removed from Watch later");
+    } catch (e) { say(e.message); }
+    finally { saving.current.delete(key); }
+  };
+
   if (err) return <ErrorBox msg={err} retry={load} />;
   if (!list) return <div className="rl-load"><span className="spin" /></div>;
   if (!list.length) return <p className="m">No Shorts yet. Use Create → Short to upload one.</p>;
@@ -164,7 +189,7 @@ const wheelLock = useRef(false);
       <div className="rl" ref={box} onWheel={handleWheel}>
         {list.map((v, i) => (
           <div key={v._id} data-i={i} ref={(el) => (refs.current[i] = el)} className="rl-slot">
-            <Reel v={v} active={i === cur} near={Math.abs(i - cur) <= 1} muted={muted} setMuted={setMuted} onReact={react} onComments={setCm} onShare={share} />
+            <Reel v={v} active={i === cur} near={Math.abs(i - cur) <= 1} muted={muted} setMuted={setMuted} saved={saved.has(String(v._id))} onReact={react} onComments={setCm} onSave={save} onShare={share} />
           </div>
         ))}
       </div>
