@@ -433,6 +433,4 @@ B.Tech Computer Science and Engineering, Sri Manakula Vinayagar Engineering Coll
 
 Internship: Full Stack Web Development, ElevanceSkills Technology Private Limited.
 
-## License
 
-["For educational and internship use"]
