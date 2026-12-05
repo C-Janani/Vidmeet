@@ -1,4 +1,4 @@
-# App Name]\: Video Platform with Live Meetings
+# App Name\: Video Platform with Live Meetings
 
 A YouTube-style video platform built with the MERN stack. It combines video streaming (custom player, qualities, captions, comments) with subscription plans, controlled downloads, secure login and real-time video meetings.
 
@@ -435,4 +435,4 @@ Internship: Full Stack Web Development, ElevanceSkills Technology Private Limite
 
 ## License
 
-[ADD LICENSE, for example MIT, or write "For educational and internship use"]
+["For educational and internship use"]
