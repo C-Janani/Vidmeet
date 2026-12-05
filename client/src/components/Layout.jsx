@@ -100,6 +100,7 @@ export default function Layout() {
   const [openSb, setOpenSb] = useState(false);
   const [subs, setSubs] = useState([]);
   const main = useRef();
+  const inShort = /^\/shorts\/[^/]+/.test(loc.pathname);   // full-screen Shorts player: no page scroll, no footer
   useEffect(() => { document.body.classList.add("mini"); }, []);
   useEffect(() => { document.body.classList.toggle("open", openSb); document.body.classList.toggle("drawer", openSb || drawer); }, [openSb, drawer]);
   useEffect(() => { const f = () => say("Server is waking up. This takes up to a minute…"); window.addEventListener("slow-api", f); return () => window.removeEventListener("slow-api", f); }, []);
@@ -154,12 +155,12 @@ export default function Layout() {
           {subs.length > 0 && <div className="sbx-fol"><div className="sbx-lb">Following</div>{subs.map((c) => <NavLink key={c._id} to={`/channel/${c._id}`} className={({ isActive }) => "sxl ch2" + (isActive ? " on" : "")}><Avatar u={c} size={24} /><span>{c.name}</span></NavLink>)}</div>}
         </div>
       </aside>
-      <main ref={main}><Outlet /></main>
+      <main ref={main} className={inShort ? "shorts-main" : undefined}><Outlet /></main>
       {top && <button className="fab" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label="Back to top"><Icon n="up" size={22} /></button>}
-      <footer>
+      {!inShort && <footer>
         <div style={{ marginBottom: 10 }}>{["About", "Press", "Copyright", "Contact us", "Creators", "Advertise", "Developers", "Terms", "Privacy", "Policy & Safety", "How it works", "Test new features"].map((t) => <a key={t} href="#!" onClick={(e) => e.preventDefault()}>{t}</a>)}</div>
         <div>© {new Date().getFullYear()} {APP_NAME}. All rights reserved. Educational project, not affiliated with YouTube.</div>
-      </footer>
+      </footer>}
       <nav className="nav" aria-label="Quick navigation"><NavLink to="/" end><Icon n="Home" size={22} />Home</NavLink><NavLink to="/shorts"><Icon n="Shorts" size={22} />Shorts</NavLink><NavLink to="/upload"><Icon n="plus" size={22} />Upload</NavLink><NavLink to="/meeting"><Icon n="Meeting" size={22} />Meet</NavLink><NavLink to="/channel"><Icon n="Your channel" size={22} />You</NavLink></nav>
       {toast && <div id="toast" role="status" style={{ display: "block" }}>{toast}</div>}
     </>

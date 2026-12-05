@@ -1,3 +1,6 @@
+style.css
+
+
 
 :root{--bg:#fff;--s:#f3f1f1;--c:#fff;--t:#161212;--m:#4d4545;--b:#d8d0d0;--r:#800000;--r2:#9a1b1b;--ra:#800000;--rs:#80000014;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f0f;--s:#272727;--c:#212121;--t:#f1f1f1;--m:#aaa;--b:#3a3a3a;--r:#800000;--r2:#a32020;--ra:#e8908f;--rs:#e8908f1f;color-scheme:dark}}
@@ -1091,3 +1094,80 @@ footer a{display:inline-block;margin:0 14px 6px 0}
   .pmenu{max-height:60vw}
 }
 @media(pointer:coarse){.vr .pb{min-width:40px;min-height:40px}}
+
+/* Shorts channel details visibility fix */
+.rl-info {
+  position: absolute;
+  left: 16px;
+  right: 12px;
+  bottom: 28px;
+  z-index: 5;
+  color: #fff;
+  text-align: left;
+  pointer-events: auto;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  padding: 45px 8px 12px;
+  box-sizing: border-box;
+}
+
+.rl-ch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #fff;
+  text-decoration: none;
+  margin-bottom: 8px;
+}
+
+.rl-owner-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rl-owner-details b {
+  font-size: 14px;
+  color: #fff;
+}
+
+.rl-owner-details span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.rl-t {
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  margin-top: 5px;
+}
+
+.rl-description {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Shorts player fit fix: the player fills exactly the space under the header, so the page never scrolls
+        and the channel name, Subscribe/title overlay at the bottom of the Short stays visible ---- */
+main.shorts-main{
+  padding:0;
+  min-height:0;
+  height:calc(100dvh - 56px - env(safe-area-inset-top,0px));
+  overflow:hidden;
+}
+main.shorts-main .rl-wrap{
+  height:100%;
+  margin:0 auto;
+  padding:10px 0;
+  box-sizing:border-box;
+}
+main.shorts-main .rl-v{max-height:100%}
+main.shorts-main .rl-info{bottom:0;left:0;right:0;padding:56px 14px 18px;z-index:5}
+@media(max-width:800px){
+  main.shorts-main{height:calc(100dvh - 56px - 64px - env(safe-area-inset-top,0px));padding:0}
+  main.shorts-main .rl-wrap{height:100%;padding:0}
+  main.shorts-main .rl-info{padding:56px 64px 18px 14px}
+}
