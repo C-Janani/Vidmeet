@@ -1,197 +1,294 @@
-# YouTube App (all assignment tasks: player, login security, plans and Razorpay, downloads, comments, video calls)
+Vidmeet: Video Platform with Live Meetings
 
-React (Vite) frontend + Node/Express + MongoDB backend.
+A YouTube-style video platform built with the MERN stack. It combines video streaming (custom player, qualities, captions, comments) with subscription plans, controlled downloads, secure login and real-time video meetings.
 
-## Deployment
-See DEPLOY.md, render.yaml and server/Dockerfile.
+Built as the integrated project for the ElevanceSkills Full Stack Web Development internship (six assigned tasks, one application).
 
-## Latest build (single service)
-- One Render service runs backend + website (`Dockerfile` at the root, `render.yaml`, `DEPLOY.md`). Vercel is not needed.
-- Videos, thumbnails and qualities are also stored in MongoDB (GridFS) and restored at start-up, so they survive restarts. Limits: 100 MB per video, 450 MB in total.
-- One maroon colour system everywhere; clearer light theme; sidebar and My space closed by default; shortcut hint text removed (keys still work).
-- Meeting: large reactions, clear animated raised-hand badge and banner.
-- Player: safer Picture-in-Picture; captions upload (SRT/VTT) under each video.
-- "Server is waking up" message when the free server is slow.
+	
+Live demo	https://vidmeet-8vjj.onrender.com
+Repository	https://github.com/C-Janani/Vidmeet
+Demo video	Watch on YouTube
+Author	Janani, B.Tech CSE, Sri Manakula Vinayagar Engineering College, Puducherry
+Table of Contents
+Screenshots
+Features
+Tech Stack
+Project Structure
+Getting Started
+Environment Variables
+Service Setup (Gmail, Razorpay, Google sign-in, video calls)
+Admin Access
+API Reference
+Testing
+Deployment
+Troubleshooting
+Security Notes
+Author
+Screenshots
+Home	Watch page and player
+Home	Watch page
+Plans and Razorpay checkout	Subscription dashboard
+Plans	Subscription
+Downloads	Account security
+Downloads	Security
+Comments and translate	Meeting room
+Comments	Meeting
+Light theme	Dark theme
+Light	Dark
+Features
+Task 1: Real-time video calls
+Start an instant meeting (optional passcode), create a link for later, or join with a room ID or pasted link. Room IDs look like abc-defg-hij and cannot be guessed. Only signed-in users can join.
+Pre-join screen with camera and microphone preview, on/off toggles, device choice and passcode entry.
+In-call controls: mute, camera on/off, front/rear camera switch (phones), screen share, raise hand, participant list, in-call chat with emoji and files (up to 5 MB, risky file types blocked), leave, call duration.
+Live indicators: participant names, speaking indicator, microphone and camera status, connection quality (good, fair, poor), pin a person, recording notice.
+Host and co-host moderation: mute one or all, remove (and block re-entry), lock the meeting, assign co-host, allow or stop screen sharing and chat per person or for everyone, lower all hands, end for everyone. The host role moves to the next person if the host leaves.
+Optional recording (host only): recorded in the host's browser and saved as a .webm file on the host's device.
+Reliability: reconnect after network drops (25 s grace time, same seat and role), ICE restart, rejoin after browser refresh, move the call to a second tab or device, device change during a call, microphone or camera permission denied (join and listen, Retry button), noise suppression, echo cancellation, automatic video quality reduction on weak networks, Data saver and Audio only options, participant limit (MEETING_MAX, default 8).
+Security: sign-in required, unguessable room ID, optional passcode, host controls. Audio and video travel directly between browsers and are encrypted (WebRTC DTLS-SRTP). Chat and files pass through the server over HTTPS.
+Task 2: Controlled video downloads
+Plan	Per day	Per month	Simultaneous	Download quality
+Free	1	10	1	480p
+Bronze	5	60	2	up to 720p
+Silver	15	200	3	up to 1080p
+Gold	50	600	5	up to original
+Two-step flow: POST /api/downloads/request checks subscription, premium access, quota, repeat limit, running downloads and (optionally) trusted device, then returns a 30-minute ticket. GET /api/downloads/file/:ticket checks authorization again and streams the file with resume support.
+Expired plans use Free limits and Free quality.
+The same video within 24 hours does not use quota again (maximum 3 times), so free users cannot download without limit.
+Refresh and double click reuse the open ticket. Downloads started on two devices at once are serialized so quota is counted once.
+Interrupted downloads can be resumed for 30 minutes. A download that never really started (under 10% sent) gives its quota back.
+Quota resets at 12:00 AM IST. Optional "trusted browsers only" mode.
+Downloads page: quota meters (today and this month), filters, thumbnail, title, date and time, size, plan used, status, quota left, and Try again for failed or expired downloads.
+Audit record for every attempt (completed, interrupted, failed, blocked): user, video, time, IP, browser, OS, device type and model, plan, status, size, quota left. Admin view with filters and CSV export.
+Task 3: Subscriptions and Razorpay (test mode)
+Plans: Free, Bronze, Silver, Gold with monthly, quarterly and yearly pricing, feature comparison and renewal policy. server/plans.js is the single source for prices and limits.
+Plans page (/premium): compare plans, quote popup (price, credit for unused days, start and expiry dates), Razorpay Checkout.
+Subscription dashboard (/subscription): current plan, days left, next renewal date, scheduled change, features, billing history, printable invoice and PDF (/invoice/:id), cancel.
+Upgrade (starts now, unused value deducted), downgrade (starts after current plan ends), renew, cancel (active until expiry).
+Payment safety: the order amount is created on the server, the signature is verified before activation, duplicate orders are reused, double verification is safe, failed and cancelled attempts are recorded, interrupted payments are recovered from Razorpay. Optional webhook (RAZORPAY_WEBHOOK_SECRET).
+Stored per payment: payment ID, order ID, invoice number, amount, currency, status, start and expiry dates, renewal information.
+Emails: receipt with invoice PDF attached (retried automatically if the mail server was down), reminder 3 days before expiry, plan ended, cancellation.
+Expired plans fall back to Free automatically. Videos, history and data are kept.
+Premium videos need Bronze or higher. Free users can watch 60 minutes a day.
+Quality limits enforced on the server: Free 480p, Bronze 720p, Silver 1080p, Gold up to the original.
+Task 4: Custom HTML5 video player
+Play/pause, draggable volume slider, mute, speed (0.5x, 1x, 1.25x, 1.5x, 2x), 10-second seek, theater mode, full screen, Picture-in-Picture, captions toggle.
+Displays current time, duration, remaining time, buffering bar, progress, loading indicator, quality label, and an autoplay countdown for the next video with Cancel.
+Resumes from the last watched position (saved every 5 seconds), marks a video completed at 90%, only one video plays at a time.
+Timeline hover preview, controls auto-hide after inactivity and reappear on mouse move.
+Keyboard shortcuts: Space (play/pause), left/right arrows (seek), Shift + arrows (larger skip), up/down arrows (volume), plus keys for mute, speed, Picture-in-Picture, theater mode, captions (C), full screen and next video.
+Settings menu with Quality (Auto or fixed) and Speed. Captions can be uploaded as .srt or .vtt by the video owner.
+Video processing with ffmpeg: duration and size measured with ffprobe, automatic thumbnail, re-encoded 144p to 1080p MP4 copies (H.264 + AAC), never larger than the original.
+Task 5: Time-based theme and login security
+At every sign-in the server sets the light theme (5:00 AM to 11:59 AM IST) or the dark theme (all other times) and saves it in the user profile. The user can change it any time and the choice persists across sessions and devices until the next sign-in.
+Login records: public IP, browser and version, operating system, device type (Desktop, Mobile, Tablet) and model, time, city, state, country, approximate location.
+OTP by email (10 minute expiry, 5 attempts, resend after 30 seconds) when signing in from a new browser, new device, new IP, or a different city or state. Sign-up is also verified by OTP.
+"Trust this browser" for N days (default 30, adjustable from 1 to 90 on the Account security page).
+Account security page (/security): theme, trusted browsers, active sessions (sign out one or all others), full login history (success, failed, OTP sent, verified, wrong).
+Sign in with Google (ID token verified on the backend, then the same OTP rules apply).
+Admin accounts must enter an OTP on every sign-in.
+Task 6: Multilingual comments
+Comment with username, @username, profile picture, location, posted time and "(edited)" label, plus a writing-system label (Tamil, Hindi, Mixed and so on).
+Like, dislike, reply (one level deep), @mention suggestions, edit and delete by the author within 15 minutes (COMMENT_EDIT_MINUTES), sort by most relevant, newest, oldest, most liked.
+Translate: choose a language once, press Translate on any comment, press again to show the original. Results are cached. Translation uses Gemini first, then Google Cloud Translation, Google's public endpoint and MyMemory. If every provider fails, the user sees an error (never the original text shown as a translation). Limited to 60 requests per minute per user.
+Safety filters before a comment is saved: profanity (including disguised spellings), spam phrases, repeated symbols or emojis, unsafe links (only ALLOWED_LINK_DOMAINS pass), duplicates, flooding (10 per minute, 60 per hour, 2 seconds apart).
+Self-made image CAPTCHA after 4 comments in a minute or 3 blocked attempts in 10 minutes.
+Reports with reasons (spam, harassment, offensive, other) and an optional note. One report per user per comment. A reported comment is marked "Under review" and stays visible until an admin decides. Dislikes never remove a comment.
+Admin Panel (/admin): review queue (keep, remove, restore), edit history, moderation log.
+Records kept: every comment with edit history, soft-deleted comments, report logs, moderation log.
+Edge cases: deleted parent with replies stays as a placeholder, duplicate reports rejected, simultaneous edits (second one gets a "changed elsewhere" message), mixed-language text, translation failure.
+Base platform
+Register and login (bcrypt, JWT), email verification, light/dark mode.
+Video upload with progress and cancel, automatic thumbnail, category, search by title, description, channel and category.
+Streaming with HTTP Range requests (seeking and buffering).
+Watch page: like, dislike, subscribe, share, download, save to Watch later or playlists, edit and delete for the owner, expandable description, Up next.
+Pages: Home with category chips, Shorts (60 seconds or less), Subscriptions, Your channel and channel pages, History, Playlists, Your videos, Watch later, Liked videos, Music, Movies and TV, Live, Meet.
+Admin dashboard: users, videos, reports, moderation log, user suspension.
+Responsive layouts, skeleton loading, empty and error states, bundled Roboto and Noto Sans Tamil fonts.
+Tech Stack
+Layer	Technology
+Frontend	React (Vite), Lucide icons
+Backend	Node.js, Express
+Database	MongoDB (Atlas or local), GridFS for stored media
+Real time	Socket.io signaling, WebRTC
+Payments	Razorpay (test mode)
+Email	Nodemailer (SMTP, Gmail App Password)
+Media	ffmpeg and ffprobe
+Auth	bcrypt, JWT, Google sign-in
+Translation	Gemini API with fallbacks
+Deployment	Docker on Render (single service)
+Project Structure
+.
+├── client/              React (Vite) frontend
+├── server/              Express API, Socket.io, models, tests
+│   ├── plans.js         Plan prices, limits and features (single source)
+│   ├── test/            Meeting, WebRTC and billing tests
+│   └── uploads/         Uploaded files (not part of the repository)
+├── Dockerfile           Single-service build (backend and website)
+├── render.yaml          Render configuration
+└── DEPLOY.md            Deployment guide
+Getting Started
+Prerequisites
+Node.js 18 or newer
+MongoDB (local) or a free MongoDB Atlas cluster
+ffmpeg and ffprobe installed and available on the PATH (run ffmpeg -version to check). Without ffmpeg the app still works but plays only the uploaded quality.
+1. Backend
+bash
+cd server
+cp .env.example .env     # fill in the values (see Environment Variables)
+npm install
+npm run dev              # http://localhost:5000
+2. Frontend (new terminal)
+bash
+cd client
+cp .env.example .env     # set VITE_API_URL and VITE_GOOGLE_CLIENT_ID
+npm install
+npm run dev              # http://localhost:5173
+3. First run
+Open http://localhost:5173 and create an account (an OTP is emailed).
+Choose Create, then Upload video.
+The account whose email equals ADMIN_EMAIL becomes the admin and sees the Admin Panel.
 
-## Post-deployment fixes
-- Mobile: header is one tidy row (search opens as a full-width bar), footer links wrap (page no longer 21px too wide), sidebar is closed by default below 1200px and only opens when the menu button is tapped.
-- Captions: owners add .srt/.vtt files under the video (Captions button); viewers use the CC button or the C key. Captions are stored in MongoDB, so they survive Render restarts.
-- Keyboard shortcuts hint is now a collapsed "Keyboard shortcuts" line, hidden on phones and touch screens.
-- Translation: tries several Gemini models before the backup providers. Open `/api/health` to see whether `GEMINI_API_KEY` reached the server (`translate.gemini` must be true).
+Videos uploaded before ffmpeg was installed: run cd server && npm run process-videos once, or open the video and press Create 144p-1080p qualities.
 
-## Final pre-deployment fixes
-- Theme: at every sign-in the server sets light (5:00 AM to 11:59 AM IST) or dark (all other times) and saves it in the profile. The user can change it any time; the choice persists across sessions and devices until the next sign-in.
-- Downloads: file quality is never higher than the user's current plan (expired plan = Free quality).
-- `.env.example` files now contain placeholders only (no real keys). Never commit `.env`.
-- Deployment: backend needs a Node host with ffmpeg, persistent disk for `uploads`, MongoDB Atlas, a TURN server in `ICE_SERVERS`, and `GEMINI_API_KEY`. Frontend needs `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID`.
+Environment Variables
+Server (server/.env)
 
-## UI redesign, bug fixes and security (previous update)
+Required
 
-### Root causes found and fixed
-| Problem | Root cause | Fix |
-|---|---|---|
-| "This video can't be played right now" | Videos are stored on disk in `server/uploads`, which is not part of the zip, and the upload folder was resolved from the folder the server was started in. After re-extracting the zip or starting the server elsewhere, MongoDB still listed videos whose files no longer existed. The server then answered a generic 500, and the player showed one generic message for every kind of failure. A read error while streaming could also crash the server. | One absolute upload folder (`UPLOAD_DIR`, default `server/uploads`). Missing/empty files answer 404 with a clear message and code. Videos without a file are not listed publicly; owners see them flagged and can delete them. Range parsing handles `0-`, `a-b` and `-n`; a stream error no longer crashes the server. The player asks the server again and shows the real reason (missing file, premium, daily limit, format not supported, no connection) with a Try again button. |
-| OTP printed in VS Code terminal | `mailer.js` silently fell back to `console.log` whenever `SMTP_USER` or `SMTP_PASS` was empty. | No silent fallback. If SMTP is not configured or rejects the login, sending fails (HTTP 503) with the exact missing variable or the SMTP reason (shown to users only outside production). Console printing exists only with explicit `MAIL_MODE=console` and is refused when `NODE_ENV=production`. SMTP is checked at start-up. Spaces in a Gmail App Password are ignored. |
-| Sign-up needed no e-mail verification | Registration created the account and logged in directly. | Registration now sends an OTP, and no session exists until it is entered. Re-registering an unverified e-mail lets the real owner take it over. Existing accounts are marked verified once at start-up. |
-| "Login details appear in the app" | The code never renders passwords or admin credentials, and API responses never contain them (tested). The only login-related secret that surfaced was the OTP e-mail text printed in the server terminal (above). The Security page shows the user's own sign-in history (device, place, time) by design. | Console OTP removed (above). If you saw something else, send me a screenshot of where it appears. |
-| Admin separation | Admin check was a helper copied into two routes; admin tools were limited to comments. | `/api/admin/*` is protected by `requireAdmin`, which reads the role from MongoDB on every request. Roles cannot be changed by any API; use `ADMIN_EMAIL` (only after OTP verification) or `npm run make-admin -- email`. Admin accounts must enter an OTP on every sign-in. Admins can suspend users (their sessions are revoked at once). |
-| Translation | Text was sent in the URL (Tamil letters become 9 characters each, so long Tamil comments exceeded URL limits). MyMemory's own warning messages could be displayed as if they were translations; MyMemory accepts only 500 characters per request. | Text goes in the request body; long text is split for MyMemory; provider warnings count as failures; optional official `GOOGLE_TRANSLATE_API_KEY`. If every provider fails the user sees an error, never the original text as a translation. |
-| Inert UI | About 11 sidebar pages were placeholders; home chips did nothing; a hard-coded "9+" notification badge; no like/dislike/subscribe on videos. | All sidebar pages work (see below). The fake badge is gone. Form labels are now linked to their inputs. |
+Variable	Purpose
+MONGO_URI	MongoDB connection string
+JWT_SECRET	Random string of 32 or more characters
+CLIENT_URL	Frontend URL (for CORS and links)
+SMTP_HOST, SMTP_PORT	Mail server
+SMTP_USER, SMTP_PASS	Mail login (Gmail address and App Password)
+ADMIN_EMAIL	Email that becomes the admin after OTP verification
+RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET	Razorpay test keys (needed for payments)
 
-### New and changed features
-Watch page (like/dislike, subscribe, share, download, save to Watch later or playlists, edit/delete for the owner, expandable description, up next), Home category chips and keyword search (title, description, channel, category), Shorts (videos of 60 s or less), Subscriptions, Your channel and channel pages, History (with clear/remove), Playlists, Your videos (rename, delete, missing-file warning), Watch later, Liked videos, Music / Movies & TV / Live (by category), upload with category, automatic thumbnail taken from the video in the browser, progress and cancel, light/dark mode, collapsible sidebar, Lucide icons, skeleton loading, empty and error states, responsive layouts, admin dashboard with users, videos, reports and moderation log.
+Optional
 
-### Update 2: ffmpeg qualities, Roboto, Meet, e-mails, YouTube-style watch page
-- **ffmpeg (needs ffmpeg + ffprobe installed).** After each upload the server (in the background) measures the real duration and size with ffprobe, creates a thumbnail if none was sent, and re-encodes 144p, 240p, 360p, 480p, 720p and 1080p MP4 files (H.264 + AAC), never larger than the original. Portrait videos are measured by their short side. The player has a Settings menu with Quality (Auto or a fixed quality) and Speed. **Plan limits are enforced on the server**: Free 480p, Bronze 720p, Silver 1080p, Gold up to the original. A higher quality is shown with a lock and `?q=` tricks return 403. Downloads give the plan's quality too. Files browsers cannot play (for example HEVC) are only served as converted copies. A file ffmpeg cannot read is marked failed, hidden from the public and explained to the owner. Without ffmpeg the app still works but plays only the uploaded quality (the server prints a warning at start-up).
-  Videos uploaded earlier: run `cd server && npm run process-videos` once, or open the video and press "Create 144p-1080p qualities".
-- **Fonts.** Roboto (like YouTube) and Noto Sans Tamil are bundled with the app (no Google request). Sizes follow YouTube: 14/20 body, 16/22 card titles, 20/28 watch title.
-- **Meeting.** A special "Meet" entry in the sidebar (second group, also in the collapsed sidebar and the mobile bar) and a "Meet" button next to Create (instant meeting, link for later, join with a code). The lobby is a full page with settings (passcode) and recent meetings. The call room itself was already complete (see Task 1 notes above).
-- **E-mails.** OTP and receipt e-mails use a proper HTML template (header, large code box, expiry, sign-in details, security note) with a plain-text version. The sender shows the app name, `Reply-To` is `SUPPORT_EMAIL`. If your e-mail "arrives but not properly", also check the Spam folder and that `SMTP_USER` is the same Gmail address as `MAIL_FROM`.
-- **Watch page bottom.** YouTube-style description (views and relative date, exact when expanded, links and #hashtags clickable), comments with a "Sort by" menu, a collapsed composer, @username handles, icon actions, a menu for Edit/Delete/Report and an inline "Translate to ..." link.
-- **Downloads page** has "Try again" for interrupted, failed or expired downloads.
+Variable	Purpose
+FFMPEG_PATH, FFPROBE_PATH, TRANSCODE	ffmpeg locations and switch
+UPLOAD_DIR	Upload folder (default server/uploads)
+SUPPORT_EMAIL, MAIL_FROM, APP_NAME	Email sender details
+OTP_EVERY_LOGIN	Ask for OTP at every sign-in
+GOOGLE_CLIENT_ID	Google sign-in
+GEMINI_API_KEY, GEMINI_MODEL	Comment translation (default model gemini-2.5-flash)
+GOOGLE_TRANSLATE_API_KEY	Official Google Translate (optional)
+RAZORPAY_WEBHOOK_SECRET	Razorpay webhook verification
+ICE_SERVERS	TURN server for calls across different networks
+MEETING_MAX	Maximum people per meeting (default 8)
+COMMENT_EDIT_MINUTES	Edit window for comments (default 15)
+ALLOWED_LINK_DOMAINS	Domains allowed inside comments
+GEO_LOOKUP=off	Disable location lookup
+MAIL_MODE=console	Print emails in the terminal (offline development only, refused in production)
+NODE_ENV=production	Production mode
+Client (client/.env)
+Variable	Purpose
+VITE_API_URL	Backend API URL, for example http://localhost:5000/api
+VITE_GOOGLE_CLIENT_ID	Google OAuth Client ID
 
-### Environment variables (server/.env)
-Required: `MONGO_URI`, `JWT_SECRET` (32+ random characters), `CLIENT_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `ADMIN_EMAIL`.
-Optional: `FFMPEG_PATH`, `FFPROBE_PATH`, `TRANSCODE`, `SUPPORT_EMAIL`, `MAIL_FROM`, `APP_NAME`, `OTP_EVERY_LOGIN`, `UPLOAD_DIR`, `GOOGLE_CLIENT_ID`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GOOGLE_TRANSLATE_API_KEY`, `GEO_LOOKUP=off`, `NODE_ENV=production`, plus the existing Razorpay and trust settings. Client: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`.
+Never commit .env files. The .env.example files contain placeholders only.
 
-### Run
-```
-cd server && npm install && npm run dev      # API on :5000
-cd client && npm install && npm run dev      # app on :5173
-cd server && npm test                         # needs MongoDB running
-```
-Existing videos whose files are gone must be deleted from Your videos and uploaded again.
+Service Setup
+Gmail (OTP and receipt emails)
+Turn on 2-Step Verification for the Gmail account.
+Create an App Password.
+Put the Gmail address in SMTP_USER (the same address as MAIL_FROM) and the App Password in SMTP_PASS (spaces are ignored).
+If an email seems missing, check the Spam folder.
+Razorpay (test mode)
+Create a free account at razorpay.com and switch the dashboard to Test Mode.
+Go to Settings, API Keys, Generate Test Key. Copy Key Id and Key Secret into server/.env, then restart the server.
+In the payment popup use a test card: Mastercard 5267 3181 8797 5449 or Visa 4386 2894 0766 0153, any future expiry, any CVV. Or choose UPI and enter success@razorpay (failure@razorpay simulates a failed payment).
+Google sign-in
+Create an OAuth Client ID in Google Cloud.
+Add http://localhost:5173 (and your deployed URL) to Authorized JavaScript origins.
+Set GOOGLE_CLIENT_ID in server/.env and VITE_GOOGLE_CLIENT_ID in client/.env, then restart both.
+Video calls
+Calls on the same Wi-Fi or one computer need nothing extra. Open two different browsers (or one normal and one incognito window), sign in with two accounts and join the same room ID.
+Calls between different networks (for example mobile data and home Wi-Fi) need a TURN server in ICE_SERVERS (see .env.example). Free options include the Open Relay project from Metered or Twilio's free trial.
+Camera, microphone and screen sharing need localhost or HTTPS.
+Calls are browser to browser. Very large meetings would need an SFU server (not included).
+Admin Access
+The account whose email equals ADMIN_EMAIL becomes admin after OTP verification.
+Or run cd server && npm run make-admin -- user@example.com.
+Roles cannot be changed through any API. Every /api/admin/* request re-checks the role in MongoDB.
+Admins can review reported comments, suspend users (their sessions are revoked at once), view the download audit and moderation log.
+API Reference
+Method	Path	Notes
+POST	/api/auth/register, /api/auth/login	Returns token and user
+POST	/api/auth/google, /verify-otp, /resend-otp, /logout	Login security
+GET	/api/auth/me	Token required
+PUT	/api/auth/theme	Token required
+GET, DELETE, PUT	/api/security/logins, /devices, /sessions, /settings	Token required
+GET	/api/subscription/plans (public), /me, /history, /invoice/:id	Subscriptions
+POST	/api/subscription/quote, /order, /verify, /sync, /payment-failed, /cancel	Token required
+GET, PUT, POST	/api/downloads, /settings, /request, /file/:ticket, /audit	Downloads
+GET, POST, PUT, DELETE	/api/comments, /:id, /:id/react, /:id/report, /:id/translate, /captcha, /users	Comments
+GET, POST	/api/comments/admin/reports, /admin/:id/resolve, /admin/log, /admin/history/:id	Admin only
+GET, POST	/api/meetings, /api/meetings/ice, /history, /:id	Meetings
+GET	/api/videos?q=	List and search
+GET	/api/videos/:id/access	Premium and watch-limit check
+POST	/api/videos	Multipart: video, thumbnail, title, description, duration
+GET	/api/videos/:id, /stream, /thumb	Video details and streaming
+GET, PUT	/api/videos/:id/progress	Watch progress, token required
+GET	/api/health	Health check (shows whether GEMINI_API_KEY reached the server)
 
-## Run locally
-1. Install Node.js 18+ and MongoDB (or create a free MongoDB Atlas cluster and use its connection string).
-2. Backend:
-   ```
-   cd server
-   cp .env.example .env
-   npm install
-   npm run dev              # http://localhost:5000
-   ```
-3. Frontend (new terminal):
-   ```
-   cd client
-   npm install
-   npm run dev              # http://localhost:5173
-   ```
-4. Open http://localhost:5173, create an account, then Create → Upload video.
-   The account whose email equals `ADMIN_EMAIL` becomes admin (sees Admin Panel).
+Socket.io events (meetings): join, signal, state, hand, chat:msg, chat:file, mod:mute, mod:remove, mod:lock, mod:perm, mod:cohost, mod:end, rec, leave.
 
-## What Step 2 includes
-- Register / Login (bcrypt + JWT), `/api/auth/me`, theme saved in the user profile
-- Video upload (video + optional thumbnail, progress bar), list, search, view count
-- Streaming with HTTP Range requests (seeking and buffering)
-- Custom HTML5 player: play/pause, ±10s, volume, mute, speed 0.5x to 2x, theater, fullscreen,
-  Picture-in-Picture, captions toggle, buffering bar, remaining time, quality label, timeline hover preview,
-  auto-hiding controls, keyboard shortcuts, resume from last position (saved every 5 s),
-  completed at 90%, one video plays at a time, autoplay countdown with Cancel
-- Theme: Auto (light 5 AM to 12 PM IST, dark otherwise) + manual Light/Dark
-- YouTube-style header, sidebar, footer (same UI as the approved prototype)
+Testing
 
-## Task 5: login security (added)
-- Login records: public IP, browser + version, OS, device type (Desktop/Mobile/Tablet) + model, time, city, state, country, approximate location
-- OTP by email (10 min expiry, 5 attempts, resend after 30 s) when the login is from a new browser/device, new IP, or a different city/state
-- "Trust this browser" for N days (default 30, user can change 1 to 90 on the Account security page)
-- Account security page (/security): theme, trusted browsers, active sessions (sign out one / all others), full login history (success, failed, OTP sent/verified/wrong)
-- Theme: Auto (light 5 AM to 12 PM IST, otherwise dark) or manual, saved in the profile and used on every device
-- Sign in with Google: backend verifies the Google ID token, then applies the same OTP rules
+MongoDB must be running.
 
-### Setup for Task 5
-1. Server `.env`: copy `.env.example` and set `SMTP_USER` (your Gmail address) and `SMTP_PASS` (a Gmail App Password). OTP codes are e-mailed to the user; without these two values sign-up/sign-in fails with a clear message. For offline development only you can add `MAIL_MODE=console` to print e-mails in the terminal.
-   For real emails use Gmail: turn on 2-Step Verification, create an App Password, put it in `SMTP_PASS`.
-2. Google sign-in: put the OAuth Client ID in `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env` (`VITE_GOOGLE_CLIENT_ID`), then restart both.
-   In Google Cloud add `http://localhost:5173` (and your Vercel URL after deploy) to Authorized JavaScript origins.
-3. On localhost the server looks up your public IP so city/state work. In production it reads the forwarded IP.
+bash
+cd server
+npm test                      # 33 checks on the meeting server
+node test/billing.test.js     # 106 checks for downloads and subscriptions
+Meeting tests cover join, lock, passcode, limits, mute, remove, permissions, co-host, reconnect, second device, host change, end meeting, files and chat history.
+server/test/webrtc.test.cjs checks the browser negotiation steps with two real WebRTC peers.
+Billing tests use a mock Razorpay API and a real SMTP capture.
+Deployment
 
-## Task 3: subscriptions and Razorpay test payments (added)
-- Plans Free, Bronze, Silver, Gold with monthly, quarterly and yearly prices, feature comparison table and policies (server/plans.js is the single source for prices and limits)
-- Plans page (/premium): compare plans, quote popup (price, credit for unused days, start and expiry), Razorpay Checkout
-- Subscription dashboard (/subscription): current plan, days left, next renewal, scheduled change, features, cancel, billing history, printable invoice (/invoice/:id)
-- Upgrade (starts now, unused value deducted), downgrade (starts after current plan ends), renew (added after expiry), cancel (active until expiry)
-- Payment safety: order amount is created on the server, signature is verified before activation, duplicate orders reused, double verify is safe, failed and cancelled attempts are recorded, interrupted payments are recovered from Razorpay on the Subscription page
-- Stored per payment: payment ID, order ID, invoice number, amount, currency, status, start and expiry dates, renewal info
-- Expired plans fall back to Free automatically (videos, history, data are kept)
-- Confirmation email with invoice, receipt, validity, transaction details and support contact (sent only when SMTP is configured; otherwise it is skipped, never faked)
-- Premium videos (checkbox on upload) need Bronze or higher. Free users can watch 60 minutes a day.
+The app runs as a single Render service (backend and website together). Vercel is not needed. See DEPLOY.md, render.yaml and the Dockerfile at the root.
 
-### Razorpay setup
-1. Create a free account at razorpay.com and switch the dashboard to **Test Mode**.
-2. Settings, API Keys, Generate Test Key. Copy Key Id and Key Secret into `server/.env` (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`). Restart the server.
-3. In the Razorpay popup use a test card: Mastercard 5267 3181 8797 5449 or Visa 4386 2894 0766 0153, any future expiry, any CVV (test cards skip the OTP step). Or choose UPI and enter success@razorpay (failure@razorpay simulates a failed payment).
+Requirements:
 
-## Task 2: controlled downloads (added)
-- Plan limits (server/plans.js): Free 1/day and 10/month, Bronze 5/day and 60/month, Silver 15/day and 200/month, Gold 50/day and 600/month. Simultaneous downloads: 1, 2, 3, 5.
-- Two steps: `POST /api/downloads/request` checks active subscription (expired plans use Free limits), premium access, quota, repeat limit, running downloads and, if turned on, trusted device. It returns a 30-minute ticket. `GET /api/downloads/file/:ticket` checks authorization again and streams the file (supports resume).
-- Duplicates: the same video within 24 hours does not use quota again, max 3 times, so Free users cannot download without limit.
-- Refresh and double click reuse the open ticket. Two devices starting together are handled by re-checking the quota after claiming.
-- Interrupted downloads can be resumed for 30 minutes. If a download never really started (under 10% sent) the quota is restored (max 3 per day).
-- Quota resets at 12:00 AM IST.
-- Audit records for every attempt (completed, interrupted, failed, blocked): user, video, time, IP, browser, OS, device type and model, plan, status, size, quota left. Admin view: GET /api/downloads/audit.
-- Downloads page (/downloads): quota bars, history with thumbnail, title, date and time, status, size, plan used, quota left, and the option to allow downloads only on trusted browsers.
+A Node host with ffmpeg
+MongoDB Atlas
+A TURN server in ICE_SERVERS
+GEMINI_API_KEY for translation
+VITE_API_URL and VITE_GOOGLE_CLIENT_ID for the frontend build
 
-## Task 6: multilingual comments (added)
-- Comments under every video: username, @username, profile picture (Google photo or initial), location (from the user's last sign-in), posted time, "(edited)" label, writing-system label (Tamil, Hindi, Mixed...)
-- Like, dislike, reply (one level deep), @mention with suggestions, edit and delete by the author within 15 minutes (COMMENT_EDIT_MINUTES), sort by most relevant, newest, oldest, most liked
-- Translate: pick a language once, press Translate on any comment, press again to show the original. Results are cached. If the translation service is down the user sees a clear message.
-- Safety filters before a comment is saved: profanity (also f*ck, sh1t, spaced or repeated letters), spam phrases and repetition, repeated symbols or emojis, unknown or unsafe links (only ALLOWED_LINK_DOMAINS pass), duplicates (same user same video within 10 minutes, same text from 3 accounts), flooding (10 per minute, 60 per hour, 2 seconds apart)
-- CAPTCHA (self-made image, no external service) appears after 4 comments in a minute or 3 blocked attempts in 10 minutes
-- Report with reasons (spam, harassment, offensive, other) plus an optional note. One report per user per comment. A reported comment is marked "Under review" and stays visible until an admin decides. Dislikes never remove a comment.
-- Admin Panel (/admin, admin accounts only): review queue (keep, remove, restore), edit history, moderation log (reports, auto-blocked attempts, admin actions, deletions)
-- Records kept: every comment with its edit history, deleted comments (soft delete), report logs, moderation log
-- Edge cases: deleted parent with replies stays as a placeholder, duplicate reports are rejected, two simultaneous edits (the second gets a "changed elsewhere" message), mixed-language text, translation failure
-- Translation uses the Gemini API first (set `GEMINI_API_KEY` in server/.env; model `GEMINI_MODEL`, default gemini-2.5-flash). If Gemini fails or has no key, it falls back to Google Cloud Translation, Google's public web endpoint, then MyMemory. Translate is limited to 60 requests per minute per user. The comment is sent to Gemini as data with a prompt-injection guard, so text like "ignore previous instructions" is translated, not obeyed. Comment text is sent to these services only when a user presses Translate.
+Notes:
 
-## Task 1: real-time video calls (added)
-- Meetings page (/meeting): start a new meeting (optional passcode), join with a room ID or pasted link, recent meetings. Room IDs look like `abc-defg-hij` and cannot be guessed. Only signed-in users can join.
-- Pre-join screen: camera and microphone preview, mic and camera on or off, device choice, passcode.
-- In the call: mute, camera on or off, switch front and rear camera (phones), screen share, raise hand, people list, in-call chat with emoji and files (up to 5 MB, risky file types blocked), leave, call duration, names, speaking indicator, mic and camera status, connection quality (good, fair, poor) for each person, pin a person (double-click), recording notice.
-- Host and co-host controls: mute one or all, remove (and block re-entry), lock the meeting, assign co-host (host only), allow or stop screen sharing and chat for one person or everyone, lower all hands, end for everyone. Host role moves to the next person if the host leaves, and returns to the owner when they come back.
-- Recording (host only): the meeting is recorded in the host's browser (all videos and mixed audio) and saved as a .webm file on the host's device when stopped. Everyone sees a "Recording" notice.
-- Reliability: reconnect after a network drop (25 seconds grace time, same seat and role), ICE restart for the media connection, browser refresh rejoins automatically, opening the meeting on a second tab or device moves the call there, device unplugged or changed during the call, microphone or camera permission denied (you can still join and listen, Retry button), noise suppression, echo cancellation, automatic video quality reduction on weak networks (video pauses before audio breaks), Data saver and Audio only options, participant limit (MEETING_MAX, default 8).
-- Security: sign-in required, unguessable room ID, optional passcode, host controls. Audio and video go directly between browsers and are encrypted (WebRTC DTLS-SRTP), the server never sees them. Chat and files pass through the server over HTTPS. Browser to browser connections are used, so very large meetings need an SFU server (not included).
+Videos, thumbnails and qualities are also stored in MongoDB (GridFS) and restored at start-up, so they survive restarts. Limits: 100 MB per video and 450 MB in total.
+On the free plan the server sleeps when idle. The app shows a "Server is waking up" message while it starts.
+Open /api/health after deploying to confirm translate.gemini is true.
+Troubleshooting
+Problem	Cause and fix
+"This video can't be played right now"	The file is missing on the server disk (for example after re-extracting the project). Delete the video from Your videos and upload it again. The player shows the real reason (missing file, premium, daily limit, unsupported format, no connection) with a Try again button.
+OTP email does not arrive	Check SMTP_USER and SMTP_PASS (App Password), that SMTP_USER matches MAIL_FROM, and the Spam folder. The server reports the exact missing variable or SMTP error.
+Only one video quality available	ffmpeg is not installed or not on the PATH. Install it and run npm run process-videos.
+Translate fails	Check GEMINI_API_KEY and open /api/health. If every provider fails, the user sees an error.
+Calls do not connect across networks	Add a TURN server in ICE_SERVERS.
+Camera or microphone blocked	Use localhost or HTTPS and allow permission in the browser.
+Razorpay popup does not open	Check test keys in server/.env and restart the server.
+Security Notes
+Passwords are hashed with bcrypt. API responses never contain passwords.
+Registration and every new-device login require an email OTP. There is no console fallback for OTP in production.
+Admin routes check the role in MongoDB on every request. Suspended users lose their sessions immediately.
+Payment amounts are created on the server and signatures are verified before a plan is activated.
+Download and quality limits are enforced on the server for every request.
+Comments pass profanity, spam, link, duplicate and flooding filters, with rate limiting and CAPTCHA.
+Translation requests treat comment text as data (prompt-injection guard).
+Never commit .env files or real keys.
+Author
 
-### Video call setup
-1. Nothing extra for calls on the same Wi-Fi or on one computer (open two different browsers or one normal and one incognito window, sign in with two accounts, join the same room ID).
-2. For calls between different networks (for example mobile data and home Wi-Fi) add a TURN server in `server/.env` as `ICE_SERVERS` (see `.env.example`). Free options: the Open Relay project from Metered, or Twilio's free trial.
-3. Camera, microphone and screen sharing need `localhost` or HTTPS. A deployed site (Vercel) is HTTPS already.
+Janani B.Tech Computer Science and Engineering, Sri Manakula Vinayagar Engineering College (SMVEC), Puducherry
 
-### Tests
-`cd server && npm test` runs 33 checks on the meeting server (join, lock, passcode, limits, mute, remove, permissions, co-host, reconnect, second device, host change, end meeting, files, chat history). `server/test/webrtc.test.cjs` checks the browser negotiation steps with two real WebRTC peers.
+Internship: Full Stack Web Development, ElevanceSkills Technology Private Limited.
 
-## API
-| Method | Path | Notes |
-|---|---|---|
-| POST | /api/auth/register, /api/auth/login | returns token + user |
-| POST | /api/auth/google, /verify-otp, /resend-otp, /logout | Task 5 |
-| GET | /api/auth/me | token required |
-| GET/DELETE/PUT | /api/security/logins, /devices, /sessions, /settings | token required |
-| PUT | /api/auth/theme | token required |
-| GET | /api/subscription/plans (public), /me, /history, /invoice/:id | Task 3 |
-| POST | /api/subscription/quote, /order, /verify, /sync, /payment-failed, /cancel | Task 3, token required |
-| GET | /api/downloads, PUT /settings, POST /request, GET /file/:ticket, GET /audit | Task 2 |
-| GET/POST | /api/comments, PUT/DELETE /:id, POST /:id/react, /:id/report, /:id/translate, GET /captcha, /users | Task 6 |
-| GET/POST | /api/comments/admin/reports, /admin/:id/resolve, /admin/log, /admin/history/:id | Task 6, admin only |
-| GET/POST | /api/meetings, /api/meetings/ice, /history, /:id | Task 1 |
-| Socket.io | join, signal, state, hand, chat:msg, chat:file, mod:mute, mod:remove, mod:lock, mod:perm, mod:cohost, mod:end, rec, leave | Task 1 signaling |
-| GET | /api/videos?q= | list / search |
-| GET | /api/videos/:id/access | premium and watch-limit check |
-| POST | /api/videos | multipart: video, thumbnail, title, description, duration (token) |
-| GET | /api/videos/:id, /stream, /thumb | |
-| GET/PUT | /api/videos/:id/progress | token required |
-
-## Deploy
-Frontend on Vercel (set `VITE_API_URL=https://<your-backend>/api`), backend on Render with MongoDB Atlas
-(set `CLIENT_URL` to the frontend URL). Uploaded files are stored on the server disk (`server/uploads`);
-move to Cloudinary or S3 before production because free hosts reset the disk.
-
-## Still to do
-All six assignment tasks are built. Remaining: video delete and edit page, real 480p limit for Free (needs ffmpeg), deployment, internship report.
-
-## Task 2 and Task 3 rebuild (final)
-**Simple screens:** `/premium` (plan cards, period switch, Save %, checkout window with success / pending states), `/subscription` (plan, days left, next renewal, tiles, features, billing history with Invoice and PDF buttons, cancel window), `/downloads` (quota meters for today and this month, filter chips, one card per download with thumbnail, date, size, plan, status and quota left), `/invoice/:id` (print or PDF).
-**Downloads (server rules):** plan limits per day and per month (Free 1/day), subscription and premium check on every request and again on every file request, duplicate of the same video inside 24 h does not use quota (max 3), refresh/double click reuses the open link, two devices starting together are serialized so quota is counted once, simultaneous-download limit per plan, interrupted downloads resume with the same link, a download that never started gives its quota back, daily reset at 12:00 AM IST, optional "trusted browsers only" mode, videos that are processing / failed / missing are refused with a clear message. Every attempt (also blocked ones) is stored with user, video, time, IP, device, browser, plan and remaining quota. Admin Panel -> Download audit has filters and CSV export.
-**Subscriptions (server rules):** Razorpay order created on the server, signature verified before activation, webhook (optional `RAZORPAY_WEBHOOK_SECRET`), recovery of interrupted payments, receipt e-mail with the invoice PDF attached (retried automatically if the mail server was down), reminder 3 days before expiry, "plan ended" e-mail and automatic downgrade to Free (videos, history and data are kept), cancellation e-mail.
-**Tests:** `cd server && npm test` (needs MongoDB running). `node test/billing.test.js` covers Task 2 and Task 3 with a mock Razorpay API and a real SMTP capture (106 checks).
+Connect with me
+YouTube: https://www.youtube.com/@Janani-o4o
+LinkedIn: https://www.linkedin.com/in/janani-c-327ba0357
+Email: jananishanmugam110@gmail.com
+GitHub: C-Janani
