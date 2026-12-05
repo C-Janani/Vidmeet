@@ -1,58 +1,84 @@
-# Vidmeet: Video Platform with Live Meetings
+# App Name]\: Video Platform with Live Meetings
 
 A YouTube-style video platform built with the MERN stack. It combines video streaming (custom player, qualities, captions, comments) with subscription plans, controlled downloads, secure login and real-time video meetings.
 
 Built as the integrated project for the ElevanceSkills Full Stack Web Development internship (six assigned tasks, one application).
 
-| | |
-|---|---|
-| **Live demo** | [https://vidmeet-8vjj.onrender.com](https://vidmeet-8vjj.onrender.com) |
-| **Repository** | [https://github.com/C-Janani/Vidmeet](https://github.com/C-Janani/Vidmeet) |
-| **Demo video** | [Watch on YouTube](https://www.youtube.com/watch?v=Ix7lE8ruULA) |
-| **Author** | Janani, B.Tech CSE, Sri Manakula Vinayagar Engineering College, Puducherry |
+|                |                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------- |
+| **Live demo**  | https://vidmeet-8vjj.onrender.com                                                                      |
+| **Repository** | https://github.com/C-Janani/Vidmeet                                                                    |
+| **Demo video** | [Watch VIDMEET on YouTube](https://www.youtube.com/watch?v=Ix7lE8ruULA)                                 |
+| **Author**     | Janani, B.Tech CSE, Sri Manakula Vinayagar Engineering College, Puducherry |
 
 ---
 
 ## Table of Contents
 
-1. [Screenshots](#screenshots)
-2. [Features](#features)
-3. [Tech Stack](#tech-stack)
-4. [Project Structure](#project-structure)
-5. [Getting Started](#getting-started)
-6. [Environment Variables](#environment-variables)
-7. [Service Setup](#service-setup) (Gmail, Razorpay, Google sign-in, video calls)
-8. [Admin Access](#admin-access)
-9. [API Reference](#api-reference)
-10. [Testing](#testing)
-11. [Deployment](#deployment)
-12. [Troubleshooting](#troubleshooting)
-13. [Security Notes](#security-notes)
-14. [Author](#author)
+1. Screenshots
+2. Features
+3. Tech Stack
+4. Project Structure
+5. Getting Started
+6. Environment Variables
+7. Service Setup (Gmail, Razorpay, Google sign-in, video calls)
+8. Admin Access
+9. API Reference
+10. Testing
+11. Deployment
+12. Troubleshooting
+13. Security Notes
+14. Author
 
 ---
 
 ## Screenshots
 
-| Home | Watch page and player |
-|---|---|
-| ![Home](docs/screenshots/01-home.png) | ![Watch page](docs/screenshots/02-watch.png) |
+### Home Page
+![VIDMEET Home Page](docs/screenshots/home.png)
+
+### Sidebar
+![VIDMEET Sidebar](docs/screenshots/sidebar.png)
+
+### Video Player
+![VIDMEET Video Player](docs/screenshots/player.png)
+
+### Shorts
+![VIDMEET Shorts](docs/screenshots/shorts.png)
+
+### Comments
+![VIDMEET Comments](docs/screenshots/comments.png)
+
+### Meetings
+![VIDMEET Meetings](docs/screenshots/meetings.png)
+
+### Meeting Lobby
+![VIDMEET Meeting Lobby](docs/screenshots/meetings-lobby.png)
+
+### Live Meeting
+![VIDMEET Live Meeting](docs/screenshots/meeting-call.png)
+
+### Video Thumbnail
+![VIDMEET Video Thumbnail](docs/screenshots/thumbnail.png)
+
+---- | --------------------- |
+| Home | Watch page            |
 
 | Plans and Razorpay checkout | Subscription dashboard |
-|---|---|
-| ![Plans](docs/screenshots/03-plans.png) | ![Subscription](docs/screenshots/04-subscription.png) |
+| --------------------------- | ---------------------- |
+| Plans                       | Subscription           |
 
 | Downloads | Account security |
-|---|---|
-| ![Downloads](docs/screenshots/05-downloads.png) | ![Security](docs/screenshots/06-security.png) |
+| --------- | ---------------- |
+| Downloads | Security         |
 
 | Comments and translate | Meeting room |
-|---|---|
-| ![Comments](docs/screenshots/07-comments.png) | ![Meeting](docs/screenshots/08-meeting.png) |
+| ---------------------- | ------------ |
+| Comments               | Meeting      |
 
 | Light theme | Dark theme |
-|---|---|
-| ![Light](docs/screenshots/09-light.png) | ![Dark](docs/screenshots/10-dark.png) |
+| ----------- | ---------- |
+| Light       | Dark       |
 
 ---
 
@@ -71,12 +97,12 @@ Built as the integrated project for the ElevanceSkills Full Stack Web Developmen
 
 ### Task 2: Controlled video downloads
 
-| Plan | Per day | Per month | Simultaneous | Download quality |
-|---|---|---|---|---|
-| Free | 1 | 10 | 1 | 480p |
-| Bronze | 5 | 60 | 2 | up to 720p |
-| Silver | 15 | 200 | 3 | up to 1080p |
-| Gold | 50 | 600 | 5 | up to original |
+| Plan   | Per day | Per month | Simultaneous | Download quality |
+| ------ | ------- | --------- | ------------ | ---------------- |
+| Free   | 1       | 10        | 1            | 480p             |
+| Bronze | 5       | 60        | 2            | up to 720p       |
+| Silver | 15      | 200       | 3            | up to 1080p      |
+| Gold   | 50      | 600       | 5            | up to original   |
 
 - Two-step flow: `POST /api/downloads/request` checks subscription, premium access, quota, repeat limit, running downloads and (optionally) trusted device, then returns a 30-minute ticket. `GET /api/downloads/file/:ticket` checks authorization again and streams the file with resume support.
 - Expired plans use Free limits and Free quality.
@@ -124,7 +150,7 @@ Built as the integrated project for the ElevanceSkills Full Stack Web Developmen
 
 - Comment with username, `@username`, profile picture, location, posted time and "(edited)" label, plus a writing-system label (Tamil, Hindi, Mixed and so on).
 - Like, dislike, reply (one level deep), `@mention` suggestions, edit and delete by the author within 15 minutes (`COMMENT_EDIT_MINUTES`), sort by most relevant, newest, oldest, most liked.
-- Translate: choose a language once, press Translate on any comment, press again to show the original. Results are cached. Translation uses Gemini first, then Google Cloud Translation, Google's public endpoint and MyMemory. If every provider fails, the user sees an error (never the original text shown as a translation). Limited to 60 requests per minute per user.
+- Translate: choose a language once, press Translate on any comment, press again to show the original. Results are cached. Translation uses the configured Groq provider with fallback translation providers when available. If every provider fails, the user sees an error (never the original text shown as a translation). Limited to 60 requests per minute per user.
 - Safety filters before a comment is saved: profanity (including disguised spellings), spam phrases, repeated symbols or emojis, unsafe links (only `ALLOWED_LINK_DOMAINS` pass), duplicates, flooding (10 per minute, 60 per hour, 2 seconds apart).
 - Self-made image CAPTCHA after 4 comments in a minute or 3 blocked attempts in 10 minutes.
 - Reports with reasons (spam, harassment, offensive, other) and an optional note. One report per user per comment. A reported comment is marked "Under review" and stays visible until an admin decides. Dislikes never remove a comment.
@@ -138,7 +164,7 @@ Built as the integrated project for the ElevanceSkills Full Stack Web Developmen
 - Video upload with progress and cancel, automatic thumbnail, category, search by title, description, channel and category.
 - Streaming with HTTP Range requests (seeking and buffering).
 - Watch page: like, dislike, subscribe, share, download, save to Watch later or playlists, edit and delete for the owner, expandable description, Up next.
-- Pages: Home with category chips, Shorts (60 seconds or less), Subscriptions, Your channel and channel pages, History, Playlists, Your videos, Watch later, Liked videos, Music, Movies and TV, Live, Meet.
+- Pages: Home with category chips, Shorts (separate Shorts upload option), Subscriptions, Your channel and channel pages, History, Playlists, Your videos, Watch later, Liked videos, Music, Movies and TV, Live, Meet.
 - Admin dashboard: users, videos, reports, moderation log, user suspension.
 - Responsive layouts, skeleton loading, empty and error states, bundled Roboto and Noto Sans Tamil fonts.
 
@@ -146,18 +172,18 @@ Built as the integrated project for the ElevanceSkills Full Stack Web Developmen
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| Frontend | React (Vite), Lucide icons |
-| Backend | Node.js, Express |
-| Database | MongoDB (Atlas or local), GridFS for stored media |
-| Real time | Socket.io signaling, WebRTC |
-| Payments | Razorpay (test mode) |
-| Email | Nodemailer (SMTP, Gmail App Password) |
-| Media | ffmpeg and ffprobe |
-| Auth | bcrypt, JWT, Google sign-in |
-| Translation | Gemini API with fallbacks |
-| Deployment | Docker on Render (single service) |
+| Layer       | Technology                                        |
+| ----------- | ------------------------------------------------- |
+| Frontend    | React (Vite), Lucide icons                        |
+| Backend     | Node.js, Express                                  |
+| Database    | MongoDB (Atlas or local), GridFS for stored media |
+| Real time   | Socket.io signaling, WebRTC                       |
+| Payments    | Razorpay (test mode)                              |
+| Email       | Resend API (email delivery)             |
+| Media       | ffmpeg and ffprobe                                |
+| Auth        | bcrypt, JWT, Google sign-in                       |
+| Translation | Groq API with translation fallbacks                         |
+| Deployment  | Docker on Render (single service)                 |
 
 ---
 
@@ -187,6 +213,8 @@ Built as the integrated project for the ElevanceSkills Full Stack Web Developmen
 
 ### 1. Backend
 
+bash
+
 ```bash
 cd server
 cp .env.example .env     # fill in the values (see Environment Variables)
@@ -195,6 +223,8 @@ npm run dev              # http://localhost:5000
 ```
 
 ### 2. Frontend (new terminal)
+
+bash
 
 ```bash
 cd client
@@ -219,42 +249,41 @@ Videos uploaded before ffmpeg was installed: run `cd server && npm run process-v
 
 **Required**
 
-| Variable | Purpose |
-|---|---|
-| `MONGO_URI` | MongoDB connection string |
-| `JWT_SECRET` | Random string of 32 or more characters |
-| `CLIENT_URL` | Frontend URL (for CORS and links) |
-| `SMTP_HOST`, `SMTP_PORT` | Mail server |
-| `SMTP_USER`, `SMTP_PASS` | Mail login (Gmail address and App Password) |
-| `ADMIN_EMAIL` | Email that becomes the admin after OTP verification |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay test keys (needed for payments) |
+| Variable                                 | Purpose                                             |
+| ---------------------------------------- | --------------------------------------------------- |
+| `MONGO_URI`                              | MongoDB connection string                           |
+| `JWT_SECRET`                             | Random string of 32 or more characters              |
+| `CLIENT_URL`                             | Frontend URL (for CORS and links)                   |
+| `RESEND_API_KEY`                         | Resend API key for email delivery                   |
+| `ADMIN_EMAIL`                            | Email that becomes the admin after OTP verification |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay test keys (needed for payments)            |
 
 **Optional**
 
-| Variable | Purpose |
-|---|---|
-| `FFMPEG_PATH`, `FFPROBE_PATH`, `TRANSCODE` | ffmpeg locations and switch |
-| `UPLOAD_DIR` | Upload folder (default `server/uploads`) |
-| `SUPPORT_EMAIL`, `MAIL_FROM`, `APP_NAME` | Email sender details |
-| `OTP_EVERY_LOGIN` | Ask for OTP at every sign-in |
-| `GOOGLE_CLIENT_ID` | Google sign-in |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Comment translation (default model `gemini-2.5-flash`) |
-| `GOOGLE_TRANSLATE_API_KEY` | Official Google Translate (optional) |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook verification |
-| `ICE_SERVERS` | TURN server for calls across different networks |
-| `MEETING_MAX` | Maximum people per meeting (default 8) |
-| `COMMENT_EDIT_MINUTES` | Edit window for comments (default 15) |
-| `ALLOWED_LINK_DOMAINS` | Domains allowed inside comments |
-| `GEO_LOOKUP=off` | Disable location lookup |
-| `MAIL_MODE=console` | Print emails in the terminal (offline development only, refused in production) |
-| `NODE_ENV=production` | Production mode |
+| Variable                                   | Purpose                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `FFMPEG_PATH`, `FFPROBE_PATH`, `TRANSCODE` | ffmpeg locations and switch                                                    |
+| `UPLOAD_DIR`                               | Upload folder (default `server/uploads`)                                       |
+| `SUPPORT_EMAIL`, `MAIL_FROM`, `APP_NAME`   | Email sender details                                                           |
+| `OTP_EVERY_LOGIN`                          | Ask for OTP at every sign-in                                                   |
+| `GOOGLE_CLIENT_ID`                         | Google sign-in                                                                 |
+| `GROQ_API_KEY`, `GROQ_MODEL`           | Comment translation using Groq                         |
+| `GOOGLE_TRANSLATE_API_KEY`                 | Official Google Translate (optional)                                           |
+| `RAZORPAY_WEBHOOK_SECRET`                  | Razorpay webhook verification                                                  |
+| `ICE_SERVERS`                              | TURN server for calls across different networks                                |
+| `MEETING_MAX`                              | Maximum people per meeting (default 8)                                         |
+| `COMMENT_EDIT_MINUTES`                     | Edit window for comments (default 15)                                          |
+| `ALLOWED_LINK_DOMAINS`                     | Domains allowed inside comments                                                |
+| `GEO_LOOKUP=off`                           | Disable location lookup                                                        |
+| `MAIL_MODE=console`                        | Print emails in the terminal (offline development only, refused in production) |
+| `NODE_ENV=production`                      | Production mode                                                                |
 
 ### Client (`client/.env`)
 
-| Variable | Purpose |
-|---|---|
-| `VITE_API_URL` | Backend API URL, for example `http://localhost:5000/api` |
-| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Client ID |
+| Variable                | Purpose                                                  |
+| ----------------------- | -------------------------------------------------------- |
+| `VITE_API_URL`          | Backend API URL, for example `http://localhost:5000/api` |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Client ID                                   |
 
 > Never commit `.env` files. The `.env.example` files contain placeholders only.
 
@@ -262,12 +291,11 @@ Videos uploaded before ffmpeg was installed: run `cd server && npm run process-v
 
 ## Service Setup
 
-### Gmail (OTP and receipt emails)
+### Email delivery (Resend)
 
-1. Turn on 2-Step Verification for the Gmail account.
-2. Create an **App Password**.
-3. Put the Gmail address in `SMTP_USER` (the same address as `MAIL_FROM`) and the App Password in `SMTP_PASS` (spaces are ignored).
-4. If an email seems missing, check the Spam folder.
+- Configure `RESEND_API_KEY` in the Render environment variables.
+- Set the sender details using the environment variables supported by the server configuration.
+- If an email seems missing, check the recipient's Spam folder and the Resend email logs.
 
 ### Razorpay (test mode)
 
@@ -301,25 +329,25 @@ Videos uploaded before ffmpeg was installed: run `cd server && npm run process-v
 
 ## API Reference
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | Returns token and user |
-| POST | `/api/auth/google`, `/verify-otp`, `/resend-otp`, `/logout` | Login security |
-| GET | `/api/auth/me` | Token required |
-| PUT | `/api/auth/theme` | Token required |
-| GET, DELETE, PUT | `/api/security/logins`, `/devices`, `/sessions`, `/settings` | Token required |
-| GET | `/api/subscription/plans` (public), `/me`, `/history`, `/invoice/:id` | Subscriptions |
-| POST | `/api/subscription/quote`, `/order`, `/verify`, `/sync`, `/payment-failed`, `/cancel` | Token required |
-| GET, PUT, POST | `/api/downloads`, `/settings`, `/request`, `/file/:ticket`, `/audit` | Downloads |
-| GET, POST, PUT, DELETE | `/api/comments`, `/:id`, `/:id/react`, `/:id/report`, `/:id/translate`, `/captcha`, `/users` | Comments |
-| GET, POST | `/api/comments/admin/reports`, `/admin/:id/resolve`, `/admin/log`, `/admin/history/:id` | Admin only |
-| GET, POST | `/api/meetings`, `/api/meetings/ice`, `/history`, `/:id` | Meetings |
-| GET | `/api/videos?q=` | List and search |
-| GET | `/api/videos/:id/access` | Premium and watch-limit check |
-| POST | `/api/videos` | Multipart: video, thumbnail, title, description, duration |
-| GET | `/api/videos/:id`, `/stream`, `/thumb` | Video details and streaming |
-| GET, PUT | `/api/videos/:id/progress` | Watch progress, token required |
-| GET | `/api/health` | Health check (shows whether `GEMINI_API_KEY` reached the server) |
+| Method                 | Path                                                                                         | Notes                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| POST                   | `/api/auth/register`, `/api/auth/login`                                                      | Returns token and user                                           |
+| POST                   | `/api/auth/google`, `/verify-otp`, `/resend-otp`, `/logout`                                  | Login security                                                   |
+| GET                    | `/api/auth/me`                                                                               | Token required                                                   |
+| PUT                    | `/api/auth/theme`                                                                            | Token required                                                   |
+| GET, DELETE, PUT       | `/api/security/logins`, `/devices`, `/sessions`, `/settings`                                 | Token required                                                   |
+| GET                    | `/api/subscription/plans` (public), `/me`, `/history`, `/invoice/:id`                        | Subscriptions                                                    |
+| POST                   | `/api/subscription/quote`, `/order`, `/verify`, `/sync`, `/payment-failed`, `/cancel`        | Token required                                                   |
+| GET, PUT, POST         | `/api/downloads`, `/settings`, `/request`, `/file/:ticket`, `/audit`                         | Downloads                                                        |
+| GET, POST, PUT, DELETE | `/api/comments`, `/:id`, `/:id/react`, `/:id/report`, `/:id/translate`, `/captcha`, `/users` | Comments                                                         |
+| GET, POST              | `/api/comments/admin/reports`, `/admin/:id/resolve`, `/admin/log`, `/admin/history/:id`      | Admin only                                                       |
+| GET, POST              | `/api/meetings`, `/api/meetings/ice`, `/history`, `/:id`                                     | Meetings                                                         |
+| GET                    | `/api/videos?q=`                                                                             | List and search                                                  |
+| GET                    | `/api/videos/:id/access`                                                                     | Premium and watch-limit check                                    |
+| POST                   | `/api/videos`                                                                                | Multipart: video, thumbnail, title, description, duration        |
+| GET                    | `/api/videos/:id`, `/stream`, `/thumb`                                                       | Video details and streaming                                      |
+| GET, PUT               | `/api/videos/:id/progress`                                                                   | Watch progress, token required                                   |
+| GET                    | `/api/health`                                                                                | Health check (reports API health and configured service status) |
 
 **Socket.io events (meetings):** `join`, `signal`, `state`, `hand`, `chat:msg`, `chat:file`, `mod:mute`, `mod:remove`, `mod:lock`, `mod:perm`, `mod:cohost`, `mod:end`, `rec`, `leave`.
 
@@ -329,6 +357,8 @@ Videos uploaded before ffmpeg was installed: run `cd server && npm run process-v
 
 MongoDB must be running.
 
+bash
+
 ```bash
 cd server
 npm test                      # 33 checks on the meeting server
@@ -337,7 +367,7 @@ node test/billing.test.js     # 106 checks for downloads and subscriptions
 
 - Meeting tests cover join, lock, passcode, limits, mute, remove, permissions, co-host, reconnect, second device, host change, end meeting, files and chat history.
 - `server/test/webrtc.test.cjs` checks the browser negotiation steps with two real WebRTC peers.
-- Billing tests use a mock Razorpay API and a real SMTP capture.
+- Billing tests use a mock Razorpay API and a mail-provider test capture.
 
 ---
 
@@ -350,28 +380,28 @@ Requirements:
 - A Node host with ffmpeg
 - MongoDB Atlas
 - A TURN server in `ICE_SERVERS`
-- `GEMINI_API_KEY` for translation
+- `GROQ_API_KEY` for translation
 - `VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` for the frontend build
 
 Notes:
 
 - Videos, thumbnails and qualities are also stored in MongoDB (GridFS) and restored at start-up, so they survive restarts. Limits: 100 MB per video and 450 MB in total.
 - On the free plan the server sleeps when idle. The app shows a "Server is waking up" message while it starts.
-- Open `/api/health` after deploying to confirm `translate.gemini` is `true`.
+- Open `/api/health` after deploying to check the health response and Render logs for translation provider status.
 
 ---
 
 ## Troubleshooting
 
-| Problem | Cause and fix |
-|---|---|
+| Problem                                | Cause and fix                                                                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "This video can't be played right now" | The file is missing on the server disk (for example after re-extracting the project). Delete the video from **Your videos** and upload it again. The player shows the real reason (missing file, premium, daily limit, unsupported format, no connection) with a Try again button. |
-| OTP email does not arrive | Check `SMTP_USER` and `SMTP_PASS` (App Password), that `SMTP_USER` matches `MAIL_FROM`, and the Spam folder. The server reports the exact missing variable or SMTP error. |
-| Only one video quality available | ffmpeg is not installed or not on the PATH. Install it and run `npm run process-videos`. |
-| Translate fails | Check `GEMINI_API_KEY` and open `/api/health`. If every provider fails, the user sees an error. |
-| Calls do not connect across networks | Add a TURN server in `ICE_SERVERS`. |
-| Camera or microphone blocked | Use `localhost` or HTTPS and allow permission in the browser. |
-| Razorpay popup does not open | Check test keys in `server/.env` and restart the server. |
+| OTP email does not arrive              | Check `RESEND_API_KEY`, sender configuration, Resend delivery logs, and the Spam folder. The server reports the exact missing variable or SMTP error.                                                                                                          |
+| Only one video quality available       | ffmpeg is not installed or not on the PATH. Install it and run `npm run process-videos`.                                                                                                                                                                                           |
+| Translate fails                        | Check `GROQ_API_KEY` and open `/api/health`. If every provider fails, the user sees an error.                                                                                                                                                                                    |
+| Calls do not connect across networks   | Add a TURN server in `ICE_SERVERS`.                                                                                                                                                                                                                                                |
+| Camera or microphone blocked           | Use `localhost` or HTTPS and allow permission in the browser.                                                                                                                                                                                                                      |
+| Razorpay popup does not open           | Check test keys in `server/.env` and restart the server.                                                                                                                                                                                                                           |
 
 ---
 
@@ -390,14 +420,19 @@ Notes:
 
 ## Author
 
-**Janani**
+**Janani**  
 B.Tech Computer Science and Engineering, Sri Manakula Vinayagar Engineering College (SMVEC), Puducherry
-
-Internship: Full Stack Web Development, ElevanceSkills Technology Private Limited.
 
 ### Connect with me
 
-- YouTube: [https://www.youtube.com/@Janani-o4o](https://www.youtube.com/@Janani-o4o)
-- LinkedIn: [https://www.linkedin.com/in/janani-c-327ba0357](https://www.linkedin.com/in/janani-c-327ba0357)
-- Email: [jananishanmugam110@gmail.com](mailto:jananishanmugam110@gmail.com)
-- GitHub: [C-Janani](https://github.com/C-Janani)
+- **YouTube:** [Janani – YouTube](https://www.youtube.com/@Janani-o4o)
+- **Demo video:** [Watch VIDMEET on YouTube](https://www.youtube.com/watch?v=Ix7lE8ruULA)
+- **LinkedIn:** [Janani C](https://www.linkedin.com/in/janani-c-327ba0357)
+- **Email:** [jananishanmugam110@gmail.com](mailto:jananishanmugam110@gmail.com)
+- **GitHub:** [C-Janani](https://github.com/C-Janani)
+
+Internship: Full Stack Web Development, ElevanceSkills Technology Private Limited.
+
+## License
+
+[ADD LICENSE, for example MIT, or write "For educational and internship use"]
