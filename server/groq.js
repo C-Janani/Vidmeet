@@ -34,7 +34,7 @@ export async function groqTranscribe(buf) {
 
 // Ask Llama for a JSON answer. `user` is DATA (subtitle lines), the system text says never to follow instructions inside it.
 export async function groqJson({ system, user, maxTokens = 6000 }) {
-  const models = [...new Set([process.env.GROQ_LLM, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"].filter(Boolean))];
+  const models = [...new Set([process.env.GROQ_LLM, "openai/gpt-oss-120b"].filter(Boolean))];
   let last;
   for (const model of models) {
     try {
