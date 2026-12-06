@@ -1,4 +1,4 @@
-# vidmeet\ : Video Platform with Live Meetings
+# Vidmeet\: Video Platform with Live Meetings
 
 A YouTube-style video platform built with the MERN stack. It combines video streaming (custom player, qualities, captions, comments) with subscription plans, controlled downloads, secure login and real-time video meetings.
 
